@@ -106,6 +106,7 @@ function computeRemaining(timerObj) {
   const elapsed = Math.floor((Date.now() - Number(timerObj.updatedAt || Date.now())) / 1000);
   return Math.max(0, base - elapsed);
 }
+
 function formatDuration(sec) {
   const safe = Math.max(0, Math.round(Number(sec) || 0));
   const m = Math.floor(safe / 60);
@@ -113,6 +114,7 @@ function formatDuration(sec) {
   if (m === 0) return `${s}s`;
   return `${m}p ${String(s).padStart(2, "0")}s`;
 }
+
 const compressImageToDataUrl = (file, { maxWidth = 1280, maxHeight = 720, quality = 0.72 } = {}) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -131,7 +133,6 @@ const compressImageToDataUrl = (file, { maxWidth = 1280, maxHeight = 720, qualit
         let currentQuality = quality;
         let dataUrl = canvas.toDataURL("image/jpeg", currentQuality);
 
-        // Nếu vẫn lớn (~> 450KB chuỗi base64) thì giảm dần chất lượng để RTDB luôn nhận mượt
         while (dataUrl.length > 450_000 && currentQuality > 0.35) {
           currentQuality -= 0.1;
           dataUrl = canvas.toDataURL("image/jpeg", currentQuality);
@@ -142,9 +143,13 @@ const compressImageToDataUrl = (file, { maxWidth = 1280, maxHeight = 720, qualit
     };
     reader.readAsDataURL(file);
   });
+
 export default function TeacherDashboard({ roomCode, setRoomCode }) {
   const containerRef = useRef(null);
   const alarmPlayedRef = useRef({ s1: false, s2: false, s3: false, s4: false });
+
+  const [activeTab, setActiveTab] = useState("present"); // "present" | "admin"
+  const [previewStation, setPreviewStation] = useState(1);
 
   const [room, setRoom] = useState(null);
   const [qrUrl, setQrUrl] = useState("");
@@ -175,9 +180,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
   const [videoTitle, setVideoTitle] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
 
-   const joinUrl = `${window.location.origin}/?room=${roomCode}&role=member`;
-
-
+  const joinUrl = `${window.location.origin}/?room=${roomCode}&role=member`;
 
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -197,6 +200,9 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
       if (snap.exists()) {
         const val = snap.val();
         setRoom(val);
+        if (val.station) {
+          setPreviewStation(Number(val.station) || 1);
+        }
         if (!val.stationTimers) {
           const fallback = createDefaultTimers();
           if (val.timer) {
@@ -235,55 +241,61 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
 
   const stationTimers = room?.stationTimers || createDefaultTimers();
 
- useEffect(() => {
-  const updateAllDisplays = () => {
-    const nextDisplay = { s1: 0, s2: 0, s3: 0, s4: 0 };
-    ["s1", "s2", "s3", "s4"].forEach((key) => {
-      const t = stationTimers[key];
-      const rem = computeRemaining(t);
-      nextDisplay[key] = rem;
-      if (rem > 0) {
-        alarmPlayedRef.current[key] = false;
-      } else if (t?.running && !alarmPlayedRef.current[key]) {
-        alarmPlayedRef.current[key] = true;
-        if (soundEnabled) playAlarmBeep();
-      }
-    });
+  useEffect(() => {
+    const updateAllDisplays = () => {
+      const nextDisplay = { s1: 0, s2: 0, s3: 0, s4: 0 };
+      ["s1", "s2", "s3", "s4"].forEach((key) => {
+        const t = stationTimers[key];
+        const rem = computeRemaining(t);
+        nextDisplay[key] = rem;
+        if (rem > 0) {
+          alarmPlayedRef.current[key] = false;
+        } else if (t?.running && !alarmPlayedRef.current[key]) {
+          alarmPlayedRef.current[key] = true;
+          if (soundEnabled) playAlarmBeep();
+        }
+      });
 
-    setDisplayByStation((prev) => {
-      const same =
-        prev.s1 === nextDisplay.s1 &&
-        prev.s2 === nextDisplay.s2 &&
-        prev.s3 === nextDisplay.s3 &&
-        prev.s4 === nextDisplay.s4;
-      return same ? prev : nextDisplay;
-    });
-  };
+      setDisplayByStation((prev) => {
+        const same =
+          prev.s1 === nextDisplay.s1 &&
+          prev.s2 === nextDisplay.s2 &&
+          prev.s3 === nextDisplay.s3 &&
+          prev.s4 === nextDisplay.s4;
+        return same ? prev : nextDisplay;
+      });
+    };
 
-  updateAllDisplays();
-  const id = setInterval(updateAllDisplays, 500);
-  return () => clearInterval(id);
-}, [stationTimers, soundEnabled]);
-
+    updateAllDisplays();
+    const id = setInterval(updateAllDisplays, 500);
+    return () => clearInterval(id);
+  }, [stationTimers, soundEnabled]);
 
   const gradeKey = room?.grade || "cn6";
-  const stationNum = Number(room?.station || 1);
-  const stationKey = `s${stationNum}`;
+  const syncedStationNum = Number(room?.station || 1);
+  const activeViewStationNum = activeTab === "present" ? previewStation : syncedStationNum;
+  const stationKey = `s${activeViewStationNum}`;
   const lesson = LESSONS[gradeKey];
   const teams = room?.teams || {};
   const peerReviews = room?.peerReviews || {};
 
-  const currentTimerObj = stationTimers[stationKey] || { remaining: 180, running: false, updatedAt: Date.now() };
+  const currentTimerObj = stationTimers[stationKey] || {
+    remaining: 180,
+    running: false,
+    updatedAt: Date.now(),
+  };
   const displaySec = displayByStation[stationKey] ?? 0;
   const selectedSeconds = selectedSecondsByStation[stationKey] ?? 180;
 
-  const defaults = buildStationDefaults(lesson, stationNum);
+  const defaults = buildStationDefaults(lesson, activeViewStationNum);
   const savedStation = room?.customLessons?.[gradeKey]?.[stationKey];
   const questions =
     Array.isArray(savedStation?.questions) && savedStation.questions.length > 0
       ? savedStation.questions
       : defaults.questions;
   const mediaList = Array.isArray(savedStation?.media) ? savedStation.media : [];
+  const bgImageUrl = savedStation?.bgImageUrl || "";
+  const bgOverlay = Math.min(0.85, Math.max(0, Number(savedStation?.bgOverlay ?? 0.35)));
 
   const qIdxRaw = Number(room?.stationQuestionIdx?.[stationKey] || 0);
   const qIdx = Math.min(Math.max(0, qIdxRaw), questions.length - 1);
@@ -305,7 +317,20 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
     setIsEditing(false);
     setShowAddQuestion(false);
     setShowAddVideo(false);
+    setPreviewStation(station);
     safeUpdate(`rooms/${roomCode}`, { station, pickedTeam: "" });
+  };
+
+  const handleSelectPresentStation = (st) => {
+    setPreviewStation(st);
+    setIsEditing(false);
+    setShowAddQuestion(false);
+    setShowAddVideo(false);
+  };
+
+  const syncPreviewToStudents = () => {
+    safeUpdate(`rooms/${roomCode}`, { station: previewStation, pickedTeam: "" });
+    setStatusMsg(`Đã đồng bộ Trạm ${previewStation} cho học sinh.`);
   };
 
   const setStepS2 = (stepS2) => safeUpdate(`rooms/${roomCode}`, { stepS2 });
@@ -321,8 +346,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
   };
 
   const startStationTimer = () => {
-    const baseSec =
-      displaySec > 0 ? displaySec : Math.max(1, Number(selectedSeconds) || 180);
+    const baseSec = displaySec > 0 ? displaySec : Math.max(1, Number(selectedSeconds) || 180);
     alarmPlayedRef.current[stationKey] = false;
     safeUpdate(`rooms/${roomCode}/stationTimers/${stationKey}`, {
       remaining: baseSec,
@@ -350,7 +374,8 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
 
   const openEditCurrent = () => {
     setDraftPrompt(currentQ.prompt || "");
-    const opts = currentQ.options?.length === 4 ? [...currentQ.options] : ["A. ", "B. ", "C. ", "D. "];
+    const opts =
+      currentQ.options?.length === 4 ? [...currentQ.options] : ["A. ", "B. ", "C. ", "D. "];
     setDraftOptions(opts);
     setDraftAnswer(currentQ.answer || "B");
     setIsEditing(true);
@@ -373,7 +398,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
       media: mediaList,
     });
     setIsEditing(false);
-    setStatusMsg(`Đã lưu sửa câu hỏi Trạm ${stationNum}.`);
+    setStatusMsg(`Đã lưu sửa câu hỏi Trạm ${activeViewStationNum}.`);
   };
 
   const handleAddQuestion = async () => {
@@ -394,7 +419,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
     });
     setNewQPrompt("");
     setShowAddQuestion(false);
-    setStatusMsg(`Đã thêm câu hỏi mới vào Trạm ${stationNum}.`);
+    setStatusMsg(`Đã thêm câu hỏi mới vào Trạm ${activeViewStationNum}.`);
   };
 
   const handleDeleteQuestion = async () => {
@@ -417,89 +442,81 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
     safeUpdate(`rooms/${roomCode}/stationQuestionIdx`, { [stationKey]: next });
   };
 
+  const handleQuestionImageUpload = async (e, index) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
 
-const handleQuestionImageUpload = async (e, index) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
+    try {
+      const imageDataUrl = await compressImageToDataUrl(file);
+      const nextQuestions = questions.map((q, idx) =>
+        idx === index ? { ...q, imageUrl: imageDataUrl } : q
+      );
 
-  try {
-    const imageDataUrl = await compressImageToDataUrl(file);
-    const nextQuestions = questions.map((q, idx) =>
-      idx === index ? { ...q, imageUrl: imageDataUrl } : q
-    );
+      await safeUpdate(`rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`, {
+        questions: nextQuestions,
+      });
 
-    await safeUpdate(
-      `rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`,
-      { questions: nextQuestions }
-    );
+      setShowAddImage(false);
+      e.target.value = "";
+    } catch (err) {
+      setErrMsg(err?.message || "Không tải được ảnh câu hỏi.");
+    }
+  };
 
-    setShowAddImage(false);
-    e.target.value = "";
-  } catch (err) {
-    setErrMsg(err?.message || "Không tải được ảnh câu hỏi.");
-  }
-};
-const handleRemoveQuestionImage = async (index = qIdx) => {
-  try {
-    const nextQuestions = questions.map((q, idx) => {
-      if (idx !== index) return q;
-      const { imageUrl, ...rest } = q;
-      return rest;
-    });
+  const handleRemoveQuestionImage = async (index = qIdx) => {
+    try {
+      const nextQuestions = questions.map((q, idx) => {
+        if (idx !== index) return q;
+        const { imageUrl, ...rest } = q;
+        return rest;
+      });
 
-    await safeUpdate(
-      `rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`,
-      { questions: nextQuestions, media: mediaList }
-    );
-    setStatusMsg(`Đã xóa ảnh của câu hỏi ${index + 1}.`);
-  } catch (err) {
-    setErrMsg(err?.message || "Không xóa được ảnh câu hỏi.");
-  }
-};
+      await safeUpdate(`rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`, {
+        questions: nextQuestions,
+        media: mediaList,
+      });
+      setStatusMsg(`Đã xóa ảnh của câu hỏi ${index + 1}.`);
+    } catch (err) {
+      setErrMsg(err?.message || "Không xóa được ảnh câu hỏi.");
+    }
+  };
+
   const handleBgOverlayChange = async (nextOverlay) => {
     if (!roomCode) return;
     const clamped = Math.min(0.85, Math.max(0, Number(nextOverlay)));
-    await safeUpdate(
-      `rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`,
-      { bgOverlay: clamped }
-    );
+    await safeUpdate(`rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`, {
+      bgOverlay: clamped,
+    });
   };
 
-    const handleLessonBgUpload = async (e) => {
+  const handleLessonBgUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
       const bgDataUrl = await compressImageToDataUrl(file);
       const currentOverlay = Number(savedStation?.bgOverlay);
-      const bgOverlay = Number.isFinite(currentOverlay) ? currentOverlay : 0.35;
-      await safeUpdate(
-        `rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`,
-        {
-          questions,
-          media: mediaList,
-          bgImageUrl: bgDataUrl,
-          bgOverlay,
-        }
-      );
-      setStatusMsg(`Đã cập nhật hình nền cho Trạm ${stationNum}.`);
+      const overlay = Number.isFinite(currentOverlay) ? currentOverlay : 0.35;
+      await safeUpdate(`rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`, {
+        questions,
+        media: mediaList,
+        bgImageUrl: bgDataUrl,
+        bgOverlay: overlay,
+      });
+      setStatusMsg(`Đã cập nhật hình nền cho Trạm ${activeViewStationNum}.`);
       e.target.value = "";
     } catch (err) {
       setErrMsg(err?.message || "Không tải được hình nền.");
     }
   };
 
-
   const handleRemoveLessonBg = async () => {
     try {
-      await safeUpdate(
-        `rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`,
-        {
-          questions,
-          media: mediaList,
-          bgImageUrl: null,
-        }
-      );
-      setStatusMsg(`Đã gỡ hình nền của Trạm ${stationNum}.`);
+      await safeUpdate(`rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`, {
+        questions,
+        media: mediaList,
+        bgImageUrl: null,
+      });
+      setStatusMsg(`Đã gỡ hình nền của Trạm ${activeViewStationNum}.`);
     } catch (err) {
       setErrMsg(err?.message || "Không gỡ được hình nền.");
     }
@@ -523,7 +540,7 @@ const handleRemoveQuestionImage = async (index = qIdx) => {
     setVideoTitle("");
     setVideoUrl("");
     setShowAddVideo(false);
-    setStatusMsg(`Đã gắn video vào Trạm ${stationNum}.`);
+    setStatusMsg(`Đã gắn video vào Trạm ${activeViewStationNum}.`);
   };
 
   const handleLocalVideoFile = (e) => {
@@ -540,13 +557,6 @@ const handleRemoveQuestionImage = async (index = qIdx) => {
       questions,
       media: nextMedia,
     });
-  };
-
-  const resetStationDefault = async () => {
-    await safeUpdate(`rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`, null);
-    await safeUpdate(`rooms/${roomCode}/stationQuestionIdx`, { [stationKey]: 0 });
-    setIsEditing(false);
-    setStatusMsg(`Đã khôi phục nội dung SGK mặc định cho Trạm ${stationNum}.`);
   };
 
   const toggleFullscreen = async () => {
@@ -572,6 +582,7 @@ const handleRemoveQuestionImage = async (index = qIdx) => {
     const current = Number(teams[teamKey]?.score || 0);
     safeUpdate(`rooms/${roomCode}/teams/${teamKey}`, { score: current + delta });
   };
+
   const awardPointsByRank = () => {
     const ranked = Object.entries(teams)
       .map(([key, t]) => ({
@@ -581,10 +592,7 @@ const handleRemoveQuestionImage = async (index = qIdx) => {
         sub: t.submissions?.[stationKey] || null,
       }))
       .filter((r) => r.sub)
-      .sort(
-        (a, b) =>
-          Number(a.sub.durationSec || 999999) - Number(b.sub.durationSec || 999999)
-      );
+      .sort((a, b) => Number(a.sub.durationSec || 999999) - Number(b.sub.durationSec || 999999));
 
     if (!ranked.length) {
       setStatusMsg("Chưa có nhóm nào nộp bài ở trạm này để cộng điểm theo hạng.");
@@ -638,7 +646,6 @@ const handleRemoveQuestionImage = async (index = qIdx) => {
       })
       .catch((err) => setErrMsg(err.message));
   };
- 
 
   const approveReview = (reviewId, review) => {
     const targetKey = review.toTeamKey;
@@ -657,50 +664,91 @@ const handleRemoveQuestionImage = async (index = qIdx) => {
   const formatMMSS = (sec) =>
     `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 
+  const presentBgStyle = bgImageUrl
+    ? {
+        backgroundImage: `linear-gradient(rgba(15, 23, 42, ${bgOverlay}), rgba(15, 23, 42, ${bgOverlay})), url("${bgImageUrl}")`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+        color: "#ffffff",
+      }
+    : {
+        background: "#ffffff",
+        color: "#0f172a",
+      };
+
+  const pendingPeerReviews = Object.entries(peerReviews).filter(([, r]) => r.status === "pending");
+
   return (
     <div
       ref={containerRef}
       style={{
-        padding: 20,
+        padding: 16,
         fontFamily: "system-ui, sans-serif",
-        maxWidth: 1180,
+        maxWidth: 1240,
         margin: "0 auto",
         textAlign: "left",
-        background: "#ffffff",
+        background: "#f8fafc",
         minHeight: "100vh",
         boxSizing: "border-box",
       }}
     >
+      {/* Thanh tiêu đề + 2 thẻ Trình chiếu / Quản trị */}
       <div
         style={{
           display: "flex",
           justifyContent: "space-between",
-          gap: 16,
+          gap: 12,
           flexWrap: "wrap",
           alignItems: "center",
+          background: "#ffffff",
+          padding: "12px 16px",
+          borderRadius: 12,
+          border: "1px solid #cbd5e1",
         }}
       >
         <div>
-          <h2 style={{ margin: 0 }}>Cổng Giáo viên – Hành trình săn kho báu CN 6–9</h2>
-          <p style={{ margin: "4px 0 0", color: "#475569" }}>
-            Mã phòng: <strong>{roomCode}</strong> · Bài: <strong>{lesson.title}</strong>
+          <h2 style={{ margin: 0, fontSize: 20 }}>Cổng Giáo viên – Hành trình săn kho báu</h2>
+          <p style={{ margin: "2px 0 0", color: "#475569", fontSize: 13 }}>
+            Phòng: <strong>{roomCode}</strong> · {lesson.gradeLabel} – {lesson.title} · HS đang ở{" "}
+            <strong>Trạm {syncedStationNum}</strong>
           </p>
         </div>
+
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <select value={gradeKey} onChange={(e) => setGrade(e.target.value)} style={{ padding: 8 }}>
-            {Object.values(LESSONS).map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.gradeLabel} – {l.title}
-              </option>
-            ))}
-          </select>
-          <button onClick={createNewRoom} style={{ padding: "8px 12px" }}>
-            Tạo phòng mới
+          <button
+            type="button"
+            onClick={() => setActiveTab("present")}
+            style={{
+              padding: "8px 14px",
+              borderRadius: 8,
+              border: "1px solid #0f766e",
+              background: activeTab === "present" ? "#0f766e" : "#ffffff",
+              color: activeTab === "present" ? "#ffffff" : "#0f766e",
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            Trình chiếu
           </button>
-          <button onClick={() => setSoundEnabled((s) => !s)} style={{ padding: "8px 12px" }}>
+          <button
+            type="button"
+            onClick={() => setActiveTab("admin")}
+            style={{
+              padding: "8px 14px",
+              borderRadius: 8,
+              border: "1px solid #0f172a",
+              background: activeTab === "admin" ? "#0f172a" : "#ffffff",
+              color: activeTab === "admin" ? "#ffffff" : "#0f172a",
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            Quản trị
+          </button>
+          <button type="button" onClick={() => setSoundEnabled((s) => !s)} style={{ padding: "8px 10px" }}>
             {soundEnabled ? "Chuông: Bật" : "Chuông: Tắt"}
           </button>
-          <button onClick={toggleFullscreen} style={{ padding: "8px 12px" }}>
+          <button type="button" onClick={toggleFullscreen} style={{ padding: "8px 10px" }}>
             {isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
           </button>
         </div>
@@ -709,7 +757,7 @@ const handleRemoveQuestionImage = async (index = qIdx) => {
       {errMsg && (
         <div
           style={{
-            marginTop: 12,
+            marginTop: 10,
             padding: "8px 12px",
             borderRadius: 8,
             background: "#fee2e2",
@@ -734,668 +782,1105 @@ const handleRemoveQuestionImage = async (index = qIdx) => {
         </div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 200px", gap: 16, marginTop: 16 }}>
-        <div
-          style={{
-            border: "1px solid #cbd5e1",
-            borderRadius: 10,
-            padding: 16,
-            background: "#f8fafc",
-          }}
-        >
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-            {[1, 2, 3, 4].map((st) => {
-              const key = `s${st}`;
-              const tRunning = stationTimers[key]?.running;
-              return (
-                <button
-                  key={st}
-                  onClick={() => setStation(st)}
+      {/* ================= THẺ TRÌNH CHIẾU ================= */}
+      {activeTab === "present" && (
+        <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 12 }}>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "150px 1fr",
+              gap: 12,
+              alignItems: "stretch",
+            }}
+          >
+            {/* Cột trái: 4 nút Trạm */}
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 8,
+                background: "#ffffff",
+                padding: 10,
+                borderRadius: 12,
+                border: "1px solid #cbd5e1",
+              }}
+            >
+              {[1, 2, 3, 4].map((st) => {
+                const key = `s${st}`;
+                const isSelected = previewStation === st;
+                const isSynced = syncedStationNum === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => handleSelectPresentStation(st)}
+                    style={{
+                      padding: "14px 10px",
+                      borderRadius: 10,
+                      border: isSynced ? "2px solid #0f766e" : "1px solid #cbd5e1",
+                      background: isSelected ? "#0f766e" : "#f1f5f9",
+                      color: isSelected ? "#ffffff" : "#0f172a",
+                      fontWeight: 700,
+                      fontSize: 15,
+                      cursor: "pointer",
+                      textAlign: "left",
+                    }}
+                  >
+                    <div>Trạm {st}</div>
+                    <div style={{ fontSize: 12, opacity: 0.9, marginTop: 2 }}>
+                      {formatMMSS(displayByStation[key] ?? 0)}
+                      {stationTimers[key]?.running ? " ▶" : ""}
+                      {isSynced ? " · HS" : ""}
+                    </div>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={syncPreviewToStudents}
+                style={{
+                  marginTop: "auto",
+                  padding: "10px 8px",
+                  borderRadius: 8,
+                  border: "1px solid #0369a1",
+                  background: "#e0f2fe",
+                  color: "#0369a1",
+                  fontWeight: 700,
+                  fontSize: 12,
+                  cursor: "pointer",
+                }}
+              >
+                Đồng bộ HS → Trạm {previewStation}
+              </button>
+            </div>
+
+            {/* Khung chính bên phải: Nội dung trạm đang chọn */}
+            <div
+              style={{
+                border: "1px solid #cbd5e1",
+                borderRadius: 12,
+                padding: 22,
+                minHeight: 380,
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+                ...presentBgStyle,
+              }}
+            >
+              <div>
+                <div
                   style={{
-                    padding: "8px 14px",
-                    background: stationNum === st ? "#0f766e" : "#e2e8f0",
-                    color: stationNum === st ? "#fff" : "#0f172a",
-                    border: "none",
-                    borderRadius: 6,
-                    cursor: "pointer",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 8,
+                    marginBottom: 12,
+                    flexWrap: "wrap",
                   }}
                 >
-                  Trạm {st} · {formatMMSS(displayByStation[key] ?? 0)}
-                  {tRunning ? " ▶" : ""}
-                </button>
-              );
-            })}
-            <button onClick={pickRandomTeam} style={{ padding: "8px 14px", marginLeft: "auto" }}>
-              Bốc thăm báo cáo
-            </button>
+                  <span style={{ fontSize: 14, fontWeight: 700, opacity: 0.9 }}>
+                    TRẠM {previewStation} · Câu {qIdx + 1}/{questions.length}
+                  </span>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    {questions.length > 1 && (
+                      <>
+                        <button type="button" onClick={() => switchQuestion(-1)} disabled={qIdx === 0}>
+                          ← Câu trước
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => switchQuestion(1)}
+                          disabled={qIdx >= questions.length - 1}
+                        >
+                          Câu sau →
+                        </button>
+                      </>
+                    )}
+                    <button type="button" onClick={pickRandomTeam}>
+                      Bốc thăm
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.35 }}>{currentQ.prompt}</div>
+
+                {currentQ?.imageUrl && (
+                  <div style={{ marginTop: 14 }}>
+                    <img
+                      src={currentQ.imageUrl}
+                      alt={`Ảnh Trạm ${previewStation}`}
+                      style={{
+                        maxWidth: "100%",
+                        maxHeight: 300,
+                        objectFit: "contain",
+                        borderRadius: 10,
+                        background: "rgba(255,255,255,0.92)",
+                        padding: 6,
+                      }}
+                    />
+                  </div>
+                )}
+
+                {currentQ.type === "mcq" && Array.isArray(currentQ.options) && (
+                  <ul
+                    style={{
+                      paddingLeft: 26,
+                      margin: "14px 0 0",
+                      fontSize: 20,
+                      lineHeight: 1.6,
+                    }}
+                  >
+                    {currentQ.options.map((o, i) => (
+                      <li key={i}>{o}</li>
+                    ))}
+                  </ul>
+                )}
+
+                {mediaList.length > 0 && (
+                  <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+                    {mediaList.map((m) => (
+                      <div
+                        key={m.id}
+                        style={{
+                          background: "rgba(255,255,255,0.95)",
+                          color: "#0f172a",
+                          borderRadius: 10,
+                          padding: 10,
+                        }}
+                      >
+                        <div style={{ fontWeight: 700, marginBottom: 6 }}>Video: {m.title}</div>
+                        {m.kind === "youtube" && m.embedUrl ? (
+                          <iframe
+                            src={m.embedUrl}
+                            title={m.title}
+                            style={{ width: "100%", height: 280, border: 0, borderRadius: 8 }}
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                          />
+                        ) : (
+                          <video
+                            src={m.url}
+                            controls
+                            style={{ width: "100%", maxHeight: 280, borderRadius: 8 }}
+                          />
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {room?.pickedTeam && (
+                <div
+                  style={{
+                    marginTop: 16,
+                    padding: "8px 14px",
+                    borderRadius: 8,
+                    background: "#fef3c7",
+                    color: "#92400e",
+                    fontWeight: 700,
+                    alignSelf: "flex-start",
+                  }}
+                >
+                  Đang báo cáo: {room.pickedTeam}
+                </div>
+              )}
+            </div>
           </div>
 
-          {/* Thanh thao tác câu hỏi & học liệu ngay tại mỗi trạm */}
+          {/* Thanh ngang phía dưới: Thời gian + 4 nhóm */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "220px repeat(4, 1fr)",
+              gap: 10,
+              background: "#ffffff",
+              padding: 12,
+              borderRadius: 12,
+              border: "1px solid #cbd5e1",
+            }}
+          >
+            <div
+              style={{
+                border: "1px solid #cbd5e1",
+                borderRadius: 10,
+                padding: 12,
+                background: "#f8fafc",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+              }}
+            >
+              <div style={{ fontSize: 12, fontWeight: 700, color: "#475569" }}>
+                Thời gian · Trạm {previewStation}
+              </div>
+              <div
+                style={{
+                  fontSize: 34,
+                  fontWeight: 800,
+                  fontVariantNumeric: "tabular-nums",
+                  color: displaySec <= 10 && currentTimerObj?.running ? "#dc2626" : "#0f766e",
+                }}
+              >
+                {formatMMSS(displaySec)}
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <button type="button" onClick={startStationTimer}>
+                  Chạy
+                </button>
+                <button type="button" onClick={stopStationTimer}>
+                  Dừng
+                </button>
+                <button type="button" onClick={restartStationTimer}>
+                  Đặt lại
+                </button>
+              </div>
+            </div>
+
+            {Object.entries(teams).map(([key, t]) => (
+              <div
+                key={key}
+                style={{
+                  border: "1px solid #cbd5e1",
+                  borderRadius: 10,
+                  padding: 12,
+                  background: "#ffffff",
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "space-between",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <strong>{t.name}</strong>
+                  <span style={{ fontSize: 22, fontWeight: 800, color: "#0f766e" }}>{t.score} đ</span>
+                </div>
+                <div style={{ fontSize: 12, color: "#475569", marginTop: 6 }}>
+                  {previewStation === 1 && `Đáp án: ${t.answerS1 || "-"}`}
+                  {previewStation === 2 && `PHT: ${t.phtStatus || "Chưa nộp"}`}
+                  {previewStation === 3 && `Đáp án: ${t.answerS3 || "-"}`}
+                  {previewStation === 4 && `Ý tưởng: ${t.ideaS4 ? "Đã gửi" : "-"}`}
+                </div>
+                <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                  <button type="button" onClick={() => adjustScore(key, 1)}>
+                    +1
+                  </button>
+                  <button type="button" onClick={() => adjustScore(key, 2)}>
+                    +2
+                  </button>
+                  <button type="button" onClick={() => adjustScore(key, -1)}>
+                    -1
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Duyệt chấm chéo chỉ nổi bật ở Trạm 2 */}
+          {previewStation === 2 && pendingPeerReviews.length > 0 && (
+            <div
+              style={{
+                background: "#ffffff",
+                border: "1px solid #f59e0b",
+                borderRadius: 12,
+                padding: 12,
+              }}
+            >
+              <strong>Chấm điểm chéo chờ duyệt (Trạm 2)</strong>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
+                {pendingPeerReviews.map(([id, r]) => (
+                  <div
+                    key={id}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 8,
+                      padding: 8,
+                    }}
+                  >
+                    <div>
+                      <strong>{r.fromTeamName}</strong> đánh giá <strong>{r.toTeamName}</strong>:{" "}
+                      <span>+{r.points} điểm</span> — <em>{r.reason}</em>
+                    </div>
+                    <button type="button" onClick={() => approveReview(id, r)}>
+                      Duyệt cộng điểm
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================= THẺ QUẢN TRỊ ================= */}
+      {activeTab === "admin" && (
+        <div style={{ marginTop: 14 }}>
           <div
             style={{
               display: "flex",
               gap: 8,
-              flexWrap: "wrap",
               alignItems: "center",
-              padding: "8px 10px",
+              flexWrap: "wrap",
               background: "#ffffff",
-              border: "1px solid #e2e8f0",
-              borderRadius: 8,
-              marginBottom: 12,
-            }}
-          >
-            <button onClick={openEditCurrent} style={{ padding: "6px 10px", fontWeight: 600 }}>
-              Sửa câu hỏi
-            </button>
-            <button
-              onClick={() => {
-                setShowAddQuestion((v) => !v);
-                setIsEditing(false);
-              }}
-              style={{ padding: "6px 10px" }}
-            >
-              + Thêm câu hỏi
-            </button>
-            <button onClick={() => setShowAddVideo((v) => !v)} style={{ padding: "6px 10px" }}>
-              + Thêm video
-            </button>
-            <button onClick={() => setShowAddImage((v) => !v)} style={{ padding: "6px 10px" }}>
-  + Ảnh câu hỏi
-</button>
-            <label
-              style={{
-                padding: "6px 10px",
-                borderRadius: 6,
-                border: "1px solid #0f766e",
-                background: "#f0fdfa",
-                color: "#0f766e",
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
-            >
-              + Nền trạm
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleLessonBgUpload}
-                style={{ display: "none" }}
-              />
-            </label>
-            <button
-              type="button"
-              onClick={handleRemoveLessonBg}
-              style={{ padding: "6px 10px", color: "#b91c1c" }}
-            >
-              Xóa nền
-            </button>
-
-<label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#334155" }}>
-  <span>Độ mờ nền:</span>
-  <input
-    type="range"
-    min={0}
-    max={0.85}
-    step={0.05}
-    value={Number(savedStation?.bgOverlay ?? 0.35)}
-    onChange={(e) => handleBgOverlayChange(e.target.value)}
-  />
-  <strong>{Math.round((1 - Number(savedStation?.bgOverlay ?? 0.35)) * 100)}% rõ</strong>
-</label>
-
-
-            {questions.length > 1 && (
-              <div style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
-                <button onClick={() => switchQuestion(-1)} disabled={qIdx === 0}>
-                  Câu trước
-                </button>
-                <span style={{ fontSize: 13, fontWeight: 600 }}>
-                  Câu {qIdx + 1}/{questions.length}
-                </span>
-                <button onClick={() => switchQuestion(1)} disabled={qIdx >= questions.length - 1}>
-                  Câu sau
-                </button>
-                <button onClick={handleDeleteQuestion} style={{ color: "#b91c1c" }}>
-                  Xóa câu
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Nội dung câu hỏi hiện tại */}
-          <div>
-            <strong>Trạm {stationNum}:</strong> {currentQ.prompt}
-                        {currentQ?.imageUrl && (
-              <div style={{ margin: "10px 0" }}>
-                <img
-                  src={currentQ.imageUrl}
-                  alt={`Ảnh câu hỏi ${qIdx + 1}`}
-                  style={{
-                    maxWidth: "100%",
-                    maxHeight: 280,
-                    objectFit: "contain",
-                    borderRadius: 8,
-                    border: "1px solid #cbd5e1",
-                  }}
-                />
-              </div>
-            )}
-
-            {currentQ.type === "mcq" && Array.isArray(currentQ.options) && (
-              <ul style={{ paddingLeft: 20, margin: "8px 0 0" }}>
-                {currentQ.options.map((o, i) => (
-                  <li key={i}>{o}</li>
-                ))}
-              </ul>
-            )}
-            {stationNum === 2 && (
-              <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
-                {[1, 2, 3, 4].map((s) => (
-                  <button key={s} onClick={() => setStepS2(s)}>
-                    Bước S2: {s}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Khung sửa câu hỏi */}
-          {isEditing && (
-            <div
-              style={{
-                marginTop: 12,
-                padding: 12,
-                background: "#ffffff",
-                border: "1px solid #0f766e",
-                borderRadius: 8,
-              }}
-            >
-              <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                Sửa nội dung Trạm {stationNum} (có thể dán trực tiếp)
-              </div>
-              <textarea
-                rows={3}
-                value={draftPrompt}
-                onChange={(e) => setDraftPrompt(e.target.value)}
-                placeholder="Dán câu hỏi hoặc yêu cầu vào đây..."
-                style={{ width: "100%", padding: 8, boxSizing: "border-box" }}
-              />
-              {currentQ.type === "mcq" && (
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
-                  {draftOptions.map((opt, idx) => (
-                    <input
-                      key={idx}
-                      value={opt}
-                      onChange={(e) => {
-                        const copy = [...draftOptions];
-                        copy[idx] = e.target.value;
-                        setDraftOptions(copy);
-                      }}
-                      style={{ padding: 6 }}
-                    />
-                  ))}
-                  <label style={{ fontSize: 13, gridColumn: "1 / -1" }}>
-                    Đáp án đúng:{" "}
-                    <select
-                      value={draftAnswer}
-                      onChange={(e) => setDraftAnswer(e.target.value)}
-                      style={{ padding: 4 }}
-                    >
-                      {["A", "B", "C", "D"].map((k) => (
-                        <option key={k} value={k}>
-                          {k}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              )}
-              <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-                <button onClick={saveCurrentQuestion}>Lưu vào phòng</button>
-                <button onClick={() => setIsEditing(false)}>Hủy</button>
-              </div>
-            </div>
-          )}
-
-          {/* Khung thêm câu hỏi mới */}
-          {showAddQuestion && (
-            <div
-              style={{
-                marginTop: 12,
-                padding: 12,
-                background: "#ffffff",
-                border: "1px solid #0284c7",
-                borderRadius: 8,
-              }}
-            >
-              <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                Thêm câu hỏi mới cho Trạm {stationNum}
-              </div>
-              <select
-                value={newQType}
-                onChange={(e) => setNewQType(e.target.value)}
-                style={{ padding: 6, marginBottom: 8 }}
-              >
-                <option value="mcq">Trắc nghiệm (A, B, C, D)</option>
-                <option value="text">Tự luận / Nhiệm vụ PHT</option>
-              </select>
-              <textarea
-                rows={3}
-                value={newQPrompt}
-                onChange={(e) => setNewQPrompt(e.target.value)}
-                placeholder="Dán nội dung câu hỏi mới..."
-                style={{ width: "100%", padding: 8, boxSizing: "border-box" }}
-              />
-              {newQType === "mcq" && (
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
-                  {newQOptions.map((opt, idx) => (
-                    <input
-                      key={idx}
-                      value={opt}
-                      onChange={(e) => {
-                        const copy = [...newQOptions];
-                        copy[idx] = e.target.value;
-                        setNewQOptions(copy);
-                      }}
-                      style={{ padding: 6 }}
-                    />
-                  ))}
-                  <label style={{ fontSize: 13, gridColumn: "1 / -1" }}>
-                    Đáp án đúng:{" "}
-                    <select
-                      value={newQAnswer}
-                      onChange={(e) => setNewQAnswer(e.target.value)}
-                      style={{ padding: 4 }}
-                    >
-                      {["A", "B", "C", "D"].map((k) => (
-                        <option key={k} value={k}>
-                          {k}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              )}
-              <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-                <button onClick={handleAddQuestion}>Thêm câu hỏi</button>
-                <button onClick={() => setShowAddQuestion(false)}>Hủy</button>
-              </div>
-            </div>
-          )}
-
-          {/* Khung thêm video */}
-          {showAddVideo && (
-            <div
-              style={{
-                marginTop: 12,
-                padding: 12,
-                background: "#ffffff",
-                border: "1px solid #d97706",
-                borderRadius: 8,
-              }}
-            >
-              <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                Thêm video cho Trạm {stationNum} (YouTube / MP4 / file máy)
-              </div>
-              <input
-                value={videoTitle}
-                onChange={(e) => setVideoTitle(e.target.value)}
-                placeholder="Tiêu đề video (VD: Quy trình lắp mạch đèn)"
-                style={{ width: "100%", padding: 7, marginBottom: 8, boxSizing: "border-box" }}
-              />
-              <input
-                value={videoUrl}
-                onChange={(e) => setVideoUrl(e.target.value)}
-                placeholder="Dán link YouTube hoặc link .mp4..."
-                style={{ width: "100%", padding: 7, marginBottom: 8, boxSizing: "border-box" }}
-              />
-              <input type="file" accept="video/*" onChange={handleLocalVideoFile} />
-              <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-                <button onClick={handleAddVideo}>Lưu video vào trạm</button>
-                <button onClick={() => setShowAddVideo(false)}>Hủy</button>
-              </div>
-            </div>
-          )}
-      {showAddImage && (
-        <div
-          style={{
-            marginTop: 12,
-            padding: 12,
-            background: "#f8fafc",
-            border: "1px solid #cbd5e1",
-            borderRadius: 8,
-          }}
-        >
-          <div style={{ fontWeight: 600, marginBottom: 6 }}>
-            Tải ảnh cho câu hỏi {qIdx + 1} (Trạm {stationNum})
-          </div>
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => handleQuestionImageUpload(e, qIdx)}
-          />
-          <button
-            type="button"
-            onClick={() => setShowAddImage(false)}
-            style={{ marginTop: 8, marginLeft: 8 }}
-          >
-            Đóng
-          </button>
-          <button
-            type="button"
-            onClick={() => handleRemoveQuestionImage(qIdx)}
-            style={{
-              marginTop: 8,
-              marginLeft: 8,
-              color: "#b91c1c",
-              background: "#fff",
-              border: "1px solid #fca5a5",
-              borderRadius: 6,
-            }}
-          >
-            Xóa ảnh
-          </button>
-
-        </div>
-      )}
-
-          {/* Danh sách video đã gắn ở trạm */}
-          {mediaList.length > 0 && (
-            <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
-              {mediaList.map((m) => (
-                <div
-                  key={m.id}
-                  style={{
-                    background: "#ffffff",
-                    border: "1px solid #cbd5e1",
-                    borderRadius: 8,
-                    padding: 10,
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
-                    <strong>Video: {m.title}</strong>
-                    <button onClick={() => removeMedia(m.id)} style={{ color: "#b91c1c" }}>
-                      Gỡ
-                    </button>
-                  </div>
-                  {m.kind === "youtube" && m.embedUrl ? (
-                    <iframe
-                      src={m.embedUrl}
-                      title={m.title}
-                      style={{ width: "100%", height: 280, border: 0, borderRadius: 6 }}
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowFullScreen
-                    />
-                  ) : (
-                    <video
-                      src={m.url}
-                      controls
-                      style={{ width: "100%", maxHeight: 280, borderRadius: 6 }}
-                    />
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Bộ đồng hồ độc lập riêng cho từng trạm */}
-          <div
-            style={{
-              marginTop: 14,
               padding: 12,
-              background: "#ffffff",
+              borderRadius: 12,
               border: "1px solid #cbd5e1",
-              borderRadius: 8,
+              marginBottom: 14,
             }}
           >
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
-              Đồng hồ độc lập Trạm {stationNum} (không ảnh hưởng các trạm khác)
-            </div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
-              {TIMER_PRESETS.map((p) => {
-                const active = selectedSeconds === p.seconds;
-                return (
-                  <button
-                    key={p.seconds}
-                    onClick={() => selectPresetForCurrentStation(p.seconds)}
-                    style={{
-                      padding: "6px 10px",
-                      borderRadius: 6,
-                      border: "1px solid #cbd5e1",
-                      background: active ? "#0f766e" : "#f1f5f9",
-                      color: active ? "#fff" : "#0f172a",
-                      fontWeight: active ? 700 : 500,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {p.label}
-                  </button>
-                );
-              })}
-            </div>
+            <select value={gradeKey} onChange={(e) => setGrade(e.target.value)} style={{ padding: 8 }}>
+              {Object.values(LESSONS).map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.gradeLabel} – {l.title}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={createNewRoom} style={{ padding: "8px 12px" }}>
+              Tạo phòng mới
+            </button>
+          </div>
 
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-              <button onClick={startStationTimer}>Bắt đầu đếm ngược</button>
-              <button onClick={stopStationTimer}>Dừng</button>
-              <button onClick={restartStationTimer}>Đặt lại mốc đã chọn</button>
-              <span
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 200px", gap: 16 }}>
+            <div
+              style={{
+                border: "1px solid #cbd5e1",
+                borderRadius: 10,
+                padding: 16,
+                background: "#ffffff",
+              }}
+            >
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+                {[1, 2, 3, 4].map((st) => {
+                  const key = `s${st}`;
+                  const tRunning = stationTimers[key]?.running;
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setStation(st)}
+                      style={{
+                        padding: "8px 14px",
+                        background: syncedStationNum === st ? "#0f766e" : "#e2e8f0",
+                        color: syncedStationNum === st ? "#fff" : "#0f172a",
+                        border: "none",
+                        borderRadius: 6,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Trạm {st} · {formatMMSS(displayByStation[key] ?? 0)}
+                      {tRunning ? " ▶" : ""}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={pickRandomTeam}
+                  style={{ padding: "8px 14px", marginLeft: "auto" }}
+                >
+                  Bốc thăm báo cáo
+                </button>
+              </div>
+
+              {/* Thanh thao tác câu hỏi & học liệu */}
+              <div
                 style={{
-                  fontSize: 24,
-                  fontWeight: 700,
-                  color: displaySec <= 10 && currentTimerObj?.running ? "#dc2626" : "#0f766e",
-                  marginLeft: 6,
-                  fontVariantNumeric: "tabular-nums",
+                  display: "flex",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  padding: "8px 10px",
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 8,
+                  marginBottom: 12,
                 }}
               >
-                {formatMMSS(displaySec)}
-              </span>
-              {room?.pickedTeam && (
-                <span style={{ marginLeft: "auto", fontWeight: 700, color: "#b45309" }}>
-                  Đang báo cáo: {room.pickedTeam}
-                </span>
+                <button
+                  type="button"
+                  onClick={openEditCurrent}
+                  style={{ padding: "6px 10px", fontWeight: 600 }}
+                >
+                  Sửa câu hỏi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAddQuestion((v) => !v);
+                    setIsEditing(false);
+                  }}
+                  style={{ padding: "6px 10px" }}
+                >
+                  + Thêm câu hỏi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAddVideo((v) => !v)}
+                  style={{ padding: "6px 10px" }}
+                >
+                  + Thêm video
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAddImage((v) => !v)}
+                  style={{ padding: "6px 10px" }}
+                >
+                  + Ảnh câu hỏi
+                </button>
+                <label
+                  style={{
+                    padding: "6px 10px",
+                    borderRadius: 6,
+                    border: "1px solid #0f766e",
+                    background: "#f0fdfa",
+                    color: "#0f766e",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  + Nền trạm
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleLessonBgUpload}
+                    style={{ display: "none" }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={handleRemoveLessonBg}
+                  style={{ padding: "6px 10px", color: "#b91c1c" }}
+                >
+                  Xóa nền
+                </button>
+
+                <label
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontSize: 12,
+                    color: "#334155",
+                  }}
+                >
+                  <span>Độ mờ nền:</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={0.85}
+                    step={0.05}
+                    value={bgOverlay}
+                    onChange={(e) => handleBgOverlayChange(e.target.value)}
+                  />
+                  <strong>{Math.round((1 - bgOverlay) * 100)}% rõ</strong>
+                </label>
+
+                {questions.length > 1 && (
+                  <div style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
+                    <button type="button" onClick={() => switchQuestion(-1)} disabled={qIdx === 0}>
+                      Câu trước
+                    </button>
+                    <span style={{ fontSize: 13, fontWeight: 600 }}>
+                      Câu {qIdx + 1}/{questions.length}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => switchQuestion(1)}
+                      disabled={qIdx >= questions.length - 1}
+                    >
+                      Câu sau
+                    </button>
+                    <button type="button" onClick={handleDeleteQuestion} style={{ color: "#b91c1c" }}>
+                      Xóa câu
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <strong>Trạm {syncedStationNum}:</strong> {currentQ.prompt}
+                {currentQ?.imageUrl && (
+                  <div style={{ margin: "10px 0" }}>
+                    <img
+                      src={currentQ.imageUrl}
+                      alt={`Ảnh câu hỏi ${qIdx + 1}`}
+                      style={{
+                        maxWidth: "100%",
+                        maxHeight: 280,
+                        objectFit: "contain",
+                        borderRadius: 8,
+                        border: "1px solid #cbd5e1",
+                      }}
+                    />
+                  </div>
+                )}
+
+                {currentQ.type === "mcq" && Array.isArray(currentQ.options) && (
+                  <ul style={{ paddingLeft: 20, margin: "8px 0 0" }}>
+                    {currentQ.options.map((o, i) => (
+                      <li key={i}>{o}</li>
+                    ))}
+                  </ul>
+                )}
+                {syncedStationNum === 2 && (
+                  <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    {[1, 2, 3, 4].map((s) => (
+                      <button key={s} type="button" onClick={() => setStepS2(s)}>
+                        Bước S2: {s}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {isEditing && (
+                <div
+                  style={{
+                    marginTop: 12,
+                    padding: 12,
+                    background: "#f8fafc",
+                    border: "1px solid #0f766e",
+                    borderRadius: 8,
+                  }}
+                >
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>
+                    Sửa nội dung Trạm {syncedStationNum}
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={draftPrompt}
+                    onChange={(e) => setDraftPrompt(e.target.value)}
+                    style={{ width: "100%", padding: 8, boxSizing: "border-box" }}
+                  />
+                  {currentQ.type === "mcq" && (
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        gap: 8,
+                        marginTop: 8,
+                      }}
+                    >
+                      {draftOptions.map((opt, idx) => (
+                        <input
+                          key={idx}
+                          value={opt}
+                          onChange={(e) => {
+                            const copy = [...draftOptions];
+                            copy[idx] = e.target.value;
+                            setDraftOptions(copy);
+                          }}
+                          style={{ padding: 6 }}
+                        />
+                      ))}
+                      <label style={{ fontSize: 13, gridColumn: "1 / -1" }}>
+                        Đáp án đúng:{" "}
+                        <select
+                          value={draftAnswer}
+                          onChange={(e) => setDraftAnswer(e.target.value)}
+                          style={{ padding: 4 }}
+                        >
+                          {["A", "B", "C", "D"].map((k) => (
+                            <option key={k} value={k}>
+                              {k}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  )}
+                  <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                    <button type="button" onClick={saveCurrentQuestion}>
+                      Lưu vào phòng
+                    </button>
+                    <button type="button" onClick={() => setIsEditing(false)}>
+                      Hủy
+                    </button>
+                  </div>
+                </div>
               )}
-            </div>
-          </div>
-        </div>
 
-        <div
-          style={{
-            border: "1px solid #cbd5e1",
-            borderRadius: 10,
-            padding: 12,
-            textAlign: "center",
-          }}
-        >
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Quét QR vào nhóm</div>
-          {qrUrl && <img src={qrUrl} alt="QR vào phòng" style={{ width: 160, height: 160 }} />}
-          <div style={{ fontSize: 11, wordBreak: "break-all", color: "#475569" }}>{joinUrl}</div>
-        </div>
-      </div>
+              {showAddQuestion && (
+                <div
+                  style={{
+                    marginTop: 12,
+                    padding: 12,
+                    background: "#f8fafc",
+                    border: "1px solid #0284c7",
+                    borderRadius: 8,
+                  }}
+                >
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>
+                    Thêm câu hỏi mới cho Trạm {syncedStationNum}
+                  </div>
+                  <select
+                    value={newQType}
+                    onChange={(e) => setNewQType(e.target.value)}
+                    style={{ padding: 6, marginBottom: 8 }}
+                  >
+                    <option value="mcq">Trắc nghiệm (A, B, C, D)</option>
+                    <option value="text">Tự luận / Nhiệm vụ PHT</option>
+                  </select>
+                  <textarea
+                    rows={3}
+                    value={newQPrompt}
+                    onChange={(e) => setNewQPrompt(e.target.value)}
+                    placeholder="Dán nội dung câu hỏi mới..."
+                    style={{ width: "100%", padding: 8, boxSizing: "border-box" }}
+                  />
+                  {newQType === "mcq" && (
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "1fr 1fr",
+                        gap: 8,
+                        marginTop: 8,
+                      }}
+                    >
+                      {newQOptions.map((opt, idx) => (
+                        <input
+                          key={idx}
+                          value={opt}
+                          onChange={(e) => {
+                            const copy = [...newQOptions];
+                            copy[idx] = e.target.value;
+                            setNewQOptions(copy);
+                          }}
+                          style={{ padding: 6 }}
+                        />
+                      ))}
+                      <label style={{ fontSize: 13, gridColumn: "1 / -1" }}>
+                        Đáp án đúng:{" "}
+                        <select
+                          value={newQAnswer}
+                          onChange={(e) => setNewQAnswer(e.target.value)}
+                          style={{ padding: 4 }}
+                        >
+                          {["A", "B", "C", "D"].map((k) => (
+                            <option key={k} value={k}>
+                              {k}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  )}
+                  <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                    <button type="button" onClick={handleAddQuestion}>
+                      Thêm câu hỏi
+                    </button>
+                    <button type="button" onClick={() => setShowAddQuestion(false)}>
+                      Hủy
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {showAddVideo && (
+                <div
+                  style={{
+                    marginTop: 12,
+                    padding: 12,
+                    background: "#f8fafc",
+                    border: "1px solid #d97706",
+                    borderRadius: 8,
+                  }}
+                >
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>
+                    Thêm video cho Trạm {syncedStationNum}
+                  </div>
+                  <input
+                    value={videoTitle}
+                    onChange={(e) => setVideoTitle(e.target.value)}
+                    placeholder="Tiêu đề video"
+                    style={{ width: "100%", padding: 7, marginBottom: 8, boxSizing: "border-box" }}
+                  />
+                  <input
+                    value={videoUrl}
+                    onChange={(e) => setVideoUrl(e.target.value)}
+                    placeholder="Dán link YouTube hoặc link .mp4..."
+                    style={{ width: "100%", padding: 7, marginBottom: 8, boxSizing: "border-box" }}
+                  />
+                  <input type="file" accept="video/*" onChange={handleLocalVideoFile} />
+                  <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                    <button type="button" onClick={handleAddVideo}>
+                      Lưu video vào trạm
+                    </button>
+                    <button type="button" onClick={() => setShowAddVideo(false)}>
+                      Hủy
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {showAddImage && (
+                <div
+                  style={{
+                    marginTop: 12,
+                    padding: 12,
+                    background: "#f8fafc",
+                    border: "1px solid #cbd5e1",
+                    borderRadius: 8,
+                  }}
+                >
+                  <div style={{ fontWeight: 600, marginBottom: 6 }}>
+                    Tải ảnh cho câu hỏi {qIdx + 1} (Trạm {syncedStationNum})
+                  </div>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleQuestionImageUpload(e, qIdx)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAddImage(false)}
+                    style={{ marginTop: 8, marginLeft: 8 }}
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveQuestionImage(qIdx)}
+                    style={{
+                      marginTop: 8,
+                      marginLeft: 8,
+                      color: "#b91c1c",
+                      background: "#fff",
+                      border: "1px solid #fca5a5",
+                      borderRadius: 6,
+                    }}
+                  >
+                    Xóa ảnh
+                  </button>
+                </div>
+              )}
+
+              {mediaList.length > 0 && (
+                <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+                  {mediaList.map((m) => (
+                    <div
+                      key={m.id}
+                      style={{
+                        background: "#f8fafc",
+                        border: "1px solid #cbd5e1",
+                        borderRadius: 8,
+                        padding: 10,
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
+                        <strong>Video: {m.title}</strong>
+                        <button
+                          type="button"
+                          onClick={() => removeMedia(m.id)}
+                          style={{ color: "#b91c1c" }}
+                        >
+                          Gỡ
+                        </button>
+                      </div>
+                      {m.kind === "youtube" && m.embedUrl ? (
+                        <iframe
+                          src={m.embedUrl}
+                          title={m.title}
+                          style={{ width: "100%", height: 280, border: 0, borderRadius: 6 }}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                        />
+                      ) : (
+                        <video
+                          src={m.url}
+                          controls
+                          style={{ width: "100%", maxHeight: 280, borderRadius: 6 }}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Bộ đồng hồ độc lập riêng cho từng trạm */}
+              <div
+                style={{
+                  marginTop: 14,
+                  padding: 12,
+                  background: "#f8fafc",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: 8,
+                }}
+              >
+                <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
+                  Đồng hồ độc lập Trạm {syncedStationNum}
+                </div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+                  {TIMER_PRESETS.map((p) => {
+                    const active = selectedSeconds === p.seconds;
+                    return (
+                      <button
+                        key={p.seconds}
+                        type="button"
+                        onClick={() => selectPresetForCurrentStation(p.seconds)}
+                        style={{
+                          padding: "6px 10px",
+                          borderRadius: 6,
+                          border: "1px solid #cbd5e1",
+                          background: active ? "#0f766e" : "#ffffff",
+                          color: active ? "#fff" : "#0f172a",
+                          fontWeight: active ? 700 : 500,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <button type="button" onClick={startStationTimer}>
+                    Bắt đầu đếm ngược
+                  </button>
+                  <button type="button" onClick={stopStationTimer}>
+                    Dừng
+                  </button>
+                  <button type="button" onClick={restartStationTimer}>
+                    Đặt lại mốc đã chọn
+                  </button>
+                  <span
+                    style={{
+                      fontSize: 24,
+                      fontWeight: 700,
+                      color:
+                        displaySec <= 10 && currentTimerObj?.running ? "#dc2626" : "#0f766e",
+                      marginLeft: 6,
+                      fontVariantNumeric: "tabular-nums",
+                    }}
+                  >
+                    {formatMMSS(displaySec)}
+                  </span>
+                </div>
+              </div>
+            </div>
 
             <div
-        style={{
-          marginTop: 20,
-          marginBottom: 10,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: 8,
-        }}
-      >
-        <h3 style={{ margin: 0 }}>
-          Kết quả nộp trắc nghiệm Trạm {stationNum} (xếp theo tốc độ)
-        </h3>
-        <button
-          onClick={awardPointsByRank}
-          style={{
-            padding: "6px 12px",
-            background: "#0f766e",
-            color: "#ffffff",
-            border: "none",
-            borderRadius: 6,
-            cursor: "pointer",
-            fontWeight: 600,
-          }}
-        >
-          Cộng điểm theo hạng (#1 +2đ, #2 +1đ)
-        </button>
-      </div>
-      <div
-        style={{
-          marginTop: 20,
-          marginBottom: 10,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: 8,
-        }}
-      >
-        <h3 style={{ margin: 0 }}>Bảng đồng bộ trực tiếp 4 nhóm</h3>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button
-            onClick={() => clearTeamsActivity(false)}
-            style={{
-              padding: "6px 12px",
-              background: "#fef3c7",
-              color: "#92400e",
-              border: "1px solid #f59e0b",
-              borderRadius: 6,
-              cursor: "pointer",
-              fontWeight: 600,
-            }}
-          >
-            Xóa nội dung 4 nhóm (giữ điểm)
-          </button>
-          <button
-            onClick={() => clearTeamsActivity(true)}
-            style={{
-              padding: "6px 12px",
-              background: "#fee2e2",
-              color: "#991b1b",
-              border: "1px solid #ef4444",
-              borderRadius: 6,
-              cursor: "pointer",
-              fontWeight: 600,
-            }}
-          >
-            Xóa nội dung + về 0đ
-          </button>
-        </div>
-      </div>
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))",
-          gap: 12,
-        }}
-      >
-        {Object.entries(teams).map(([key, t]) => (
-          <div key={key} style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 12 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <strong>{t.name}</strong>
-              <span style={{ fontSize: 18, fontWeight: 700, color: "#0f766e" }}>{t.score} đ</span>
-            </div>
-            <div style={{ fontSize: 13, marginTop: 6 }}>
-              Đáp án T1: <strong>{t.answerS1 || "-"}</strong> · T3:{" "}
-              <strong>{t.answerS3 || "-"}</strong>
-            </div>
-            <div style={{ fontSize: 13 }}>
-              PHT: <strong>{t.phtStatus}</strong> – {t.phtSummary || "Chưa có tóm tắt"}
-            </div>
-            <div style={{ fontSize: 13 }}>Vận dụng T4: {t.ideaS4 || "-"}</div>
-            <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
-              <button onClick={() => adjustScore(key, 1)}>+1</button>
-              <button onClick={() => adjustScore(key, 2)}>+2</button>
-              <button onClick={() => adjustScore(key, -1)}>-1</button>
-            </div>
-          </div>
-        ))}
-      </div>
-            
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-          <thead>
-            <tr style={{ background: "#f1f5f9", textAlign: "left" }}>
-              <th style={{ padding: 8, border: "1px solid #cbd5e1" }}>Hạng</th>
-              <th style={{ padding: 8, border: "1px solid #cbd5e1" }}>Nhóm</th>
-              <th style={{ padding: 8, border: "1px solid #cbd5e1" }}>Đáp án từng câu</th>
-              <th style={{ padding: 8, border: "1px solid #cbd5e1" }}>Đúng</th>
-              <th style={{ padding: 8, border: "1px solid #cbd5e1" }}>Thời gian làm</th>
-              <th style={{ padding: 8, border: "1px solid #cbd5e1" }}>Nộp lúc</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Object.entries(teams)
-              .map(([key, t]) => ({
-                key,
-                name: t.name,
-                sub: t.submissions?.[stationKey] || null,
-              }))
-              .sort((a, b) => {
-                if (!a.sub && !b.sub) return 0;
-                if (!a.sub) return 1;
-                if (!b.sub) return -1;
-                return Number(a.sub.durationSec || 999999) - Number(b.sub.durationSec || 999999);
-              })
-              .map((row, idx) => {
-                const answersText = row.sub?.answers
-                  ? Object.entries(row.sub.answers)
-                      .map(([qKey, ans]) => `C${Number(qKey) + 1}:${ans || "-"}`)
-                      .join(" · ")
-                  : "Chưa nộp";
-                return (
-                  <tr key={row.key}>
-                    <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
-                      {row.sub ? `#${idx + 1}` : "-"}
-                    </td>
-                    <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
-                      <strong>{row.name}</strong>
-                    </td>
-                    <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>{answersText}</td>
-                    <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
-                      {row.sub ? `${row.sub.correctCount}/${row.sub.totalMcq}` : "-"}
-                    </td>
-                    <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
-                      {row.sub ? formatDuration(row.sub.durationSec) : "-"}
-                    </td>
-                    <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
-                      {row.sub?.submittedAt
-                        ? new Date(row.sub.submittedAt).toLocaleTimeString("vi-VN")
-                        : "-"}
-                    </td>
-                  </tr>
-                );
-              })}
-          </tbody>
-        </table>
-      </div>
-
-      <h3 style={{ marginTop: 20 }}>Chấm điểm chéo chờ duyệt</h3>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {Object.entries(peerReviews)
-          .filter(([, r]) => r.status === "pending")
-          .map(([id, r]) => (
-            <div
-              key={id}
               style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                border: "1px solid #e2e8f0",
-                borderRadius: 8,
-                padding: 10,
+                border: "1px solid #cbd5e1",
+                borderRadius: 10,
+                padding: 12,
+                textAlign: "center",
+                background: "#ffffff",
               }}
             >
-              <div>
-                <strong>{r.fromTeamName}</strong> đánh giá <strong>{r.toTeamName}</strong>:{" "}
-                <span>+{r.points} điểm</span> — <em>{r.reason}</em>
-              </div>
-              <button onClick={() => approveReview(id, r)}>Duyệt cộng điểm</button>
+              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Quét QR vào nhóm</div>
+              {qrUrl && <img src={qrUrl} alt="QR vào phòng" style={{ width: 160, height: 160 }} />}
+              <div style={{ fontSize: 11, wordBreak: "break-all", color: "#475569" }}>{joinUrl}</div>
             </div>
-          ))}
-      </div>
+          </div>
+
+          <div
+            style={{
+              marginTop: 20,
+              marginBottom: 10,
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 8,
+            }}
+          >
+            <h3 style={{ margin: 0 }}>Kết quả nộp trắc nghiệm Trạm {syncedStationNum}</h3>
+            <button
+              type="button"
+              onClick={awardPointsByRank}
+              style={{
+                padding: "6px 12px",
+                background: "#0f766e",
+                color: "#ffffff",
+                border: "none",
+                borderRadius: 6,
+                cursor: "pointer",
+                fontWeight: 600,
+              }}
+            >
+              Cộng điểm theo hạng (#1 +2đ, #2 +1đ)
+            </button>
+          </div>
+
+          <div style={{ overflowX: "auto", background: "#ffffff", borderRadius: 10 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <thead>
+                <tr style={{ background: "#f1f5f9", textAlign: "left" }}>
+                  <th style={{ padding: 8, border: "1px solid #cbd5e1" }}>Hạng</th>
+                  <th style={{ padding: 8, border: "1px solid #cbd5e1" }}>Nhóm</th>
+                  <th style={{ padding: 8, border: "1px solid #cbd5e1" }}>Đáp án từng câu</th>
+                  <th style={{ padding: 8, border: "1px solid #cbd5e1" }}>Đúng</th>
+                  <th style={{ padding: 8, border: "1px solid #cbd5e1" }}>Thời gian làm</th>
+                  <th style={{ padding: 8, border: "1px solid #cbd5e1" }}>Nộp lúc</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(teams)
+                  .map(([key, t]) => ({
+                    key,
+                    name: t.name,
+                    sub: t.submissions?.[stationKey] || null,
+                  }))
+                  .sort((a, b) => {
+                    if (!a.sub && !b.sub) return 0;
+                    if (!a.sub) return 1;
+                    if (!b.sub) return -1;
+                    return Number(a.sub.durationSec || 999999) - Number(b.sub.durationSec || 999999);
+                  })
+                  .map((row, idx) => {
+                    const answersText = row.sub?.answers
+                      ? Object.entries(row.sub.answers)
+                          .map(([qKey, ans]) => `C${Number(qKey) + 1}:${ans || "-"}`)
+                          .join(" · ")
+                      : "Chưa nộp";
+                    return (
+                      <tr key={row.key}>
+                        <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
+                          {row.sub ? `#${idx + 1}` : "-"}
+                        </td>
+                        <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
+                          <strong>{row.name}</strong>
+                        </td>
+                        <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>{answersText}</td>
+                        <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
+                          {row.sub ? `${row.sub.correctCount}/${row.sub.totalMcq}` : "-"}
+                        </td>
+                        <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
+                          {row.sub ? formatDuration(row.sub.durationSec) : "-"}
+                        </td>
+                        <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
+                          {row.sub?.submittedAt
+                            ? new Date(row.sub.submittedAt).toLocaleTimeString("vi-VN")
+                            : "-"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
+
+          <div
+            style={{
+              marginTop: 20,
+              marginBottom: 10,
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 8,
+            }}
+          >
+            <h3 style={{ margin: 0 }}>Bảng đồng bộ trực tiếp 4 nhóm</h3>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => clearTeamsActivity(false)}
+                style={{
+                  padding: "6px 12px",
+                  background: "#fef3c7",
+                  color: "#92400e",
+                  border: "1px solid #f59e0b",
+                  borderRadius: 6,
+                  cursor: "pointer",
+                  fontWeight: 600,
+                }}
+              >
+                Xóa nội dung 4 nhóm (giữ điểm)
+              </button>
+              <button
+                type="button"
+                onClick={() => clearTeamsActivity(true)}
+                style={{
+                  padding: "6px 12px",
+                  background: "#fee2e2",
+                  color: "#991b1b",
+                  border: "1px solid #ef4444",
+                  borderRadius: 6,
+                  cursor: "pointer",
+                  fontWeight: 600,
+                }}
+              >
+                Xóa nội dung + về 0đ
+              </button>
+            </div>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))",
+              gap: 12,
+            }}
+          >
+            {Object.entries(teams).map(([key, t]) => (
+              <div
+                key={key}
+                style={{
+                  border: "1px solid #cbd5e1",
+                  borderRadius: 10,
+                  padding: 12,
+                  background: "#ffffff",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <strong>{t.name}</strong>
+                  <span style={{ fontSize: 18, fontWeight: 700, color: "#0f766e" }}>{t.score} đ</span>
+                </div>
+                <div style={{ fontSize: 13, marginTop: 6 }}>
+                  Đáp án T1: <strong>{t.answerS1 || "-"}</strong> · T3:{" "}
+                  <strong>{t.answerS3 || "-"}</strong>
+                </div>
+                <div style={{ fontSize: 13 }}>
+                  PHT: <strong>{t.phtStatus}</strong> – {t.phtSummary || "Chưa có tóm tắt"}
+                </div>
+                <div style={{ fontSize: 13 }}>Vận dụng T4: {t.ideaS4 || "-"}</div>
+                <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
+                  <button type="button" onClick={() => adjustScore(key, 1)}>
+                    +1
+                  </button>
+                  <button type="button" onClick={() => adjustScore(key, 2)}>
+                    +2
+                  </button>
+                  <button type="button" onClick={() => adjustScore(key, -1)}>
+                    -1
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <h3 style={{ marginTop: 20 }}>Chấm điểm chéo chờ duyệt</h3>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {pendingPeerReviews.map(([id, r]) => (
+              <div
+                key={id}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 8,
+                  padding: 10,
+                  background: "#ffffff",
+                }}
+              >
+                <div>
+                  <strong>{r.fromTeamName}</strong> đánh giá <strong>{r.toTeamName}</strong>:{" "}
+                  <span>+{r.points} điểm</span> — <em>{r.reason}</em>
+                </div>
+                <button type="button" onClick={() => approveReview(id, r)}>
+                  Duyệt cộng điểm
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
