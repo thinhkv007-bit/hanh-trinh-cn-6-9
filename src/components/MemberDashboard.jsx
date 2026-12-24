@@ -10,6 +10,14 @@ const TEAM_KEYS = [
   { key: "t4", name: "Nhóm 4" },
 ];
 
+// Cô đổi mật khẩu từng nhóm tại đây (hoặc đặt chung 1 mã nếu muốn)
+const TEAM_PASSWORDS = {
+  t1: "1111",
+  t2: "2222",
+  t3: "3333",
+  t4: "4444",
+};
+
 function computeRemaining(timerObj) {
   if (!timerObj) return 0;
   const base = Number(timerObj.remaining || 0);
@@ -71,8 +79,15 @@ function buildStationDefaults(lesson, stationNum) {
 }
 
 export default function MemberDashboard({ roomCode }) {
+  const authStorageKey = `hs_team_auth_${roomCode}`;
+
   const [room, setRoom] = useState(null);
   const [myTeamKey, setMyTeamKey] = useState("t1");
+  const [loginTeamKey, setLoginTeamKey] = useState("t1");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
+  const [isTeamAuthenticated, setIsTeamAuthenticated] = useState(false);
+
   const [remainingSec, setRemainingSec] = useState(0);
 
   // Điều hướng trắc nghiệm độc lập cho từng nhóm
@@ -87,6 +102,21 @@ export default function MemberDashboard({ roomCode }) {
   const [points, setPoints] = useState(1);
   const [reason, setReason] = useState("");
   const [notice, setNotice] = useState("");
+
+  useEffect(() => {
+    try {
+      const savedKey = sessionStorage.getItem(authStorageKey);
+      if (savedKey && TEAM_KEYS.some((t) => t.key === savedKey)) {
+        setMyTeamKey(savedKey);
+        setLoginTeamKey(savedKey);
+        setIsTeamAuthenticated(true);
+      } else {
+        setIsTeamAuthenticated(false);
+      }
+    } catch {
+      setIsTeamAuthenticated(false);
+    }
+  }, [authStorageKey]);
 
   useEffect(() => {
     const unsub = onValue(ref(db, `rooms/${roomCode}`), (snap) => {
@@ -156,12 +186,53 @@ export default function MemberDashboard({ roomCode }) {
     room?.teams?.[myTeamKey]?.submissions?.[stationKey]?.submittedAt,
   ]);
 
+  // Khi nhóm đăng nhập xong, nếu targetTeamKey đang trùng nhóm mình thì đổi sang nhóm khác
+  useEffect(() => {
+    if (targetTeamKey === myTeamKey) {
+      const fallback = TEAM_KEYS.find((t) => t.key !== myTeamKey)?.key || "t2";
+      setTargetTeamKey(fallback);
+    }
+  }, [myTeamKey, targetTeamKey]);
+
   // Ghi nhận thời điểm bắt đầu làm bài khi đồng hồ chạy hoặc HS chọn đáp án đầu tiên
   useEffect(() => {
-    if (activeTimer?.running && !startedAtMs && !submittedSnapshot) {
+    if (isTeamAuthenticated && activeTimer?.running && !startedAtMs && !submittedSnapshot) {
       setStartedAtMs(Number(activeTimer.updatedAt) || Date.now());
     }
-  }, [activeTimer?.running, activeTimer?.updatedAt, startedAtMs, submittedSnapshot]);
+  }, [isTeamAuthenticated, activeTimer?.running, activeTimer?.updatedAt, startedAtMs, submittedSnapshot]);
+
+  const handleTeamLogin = (e) => {
+    e.preventDefault();
+    const expectedPass = TEAM_PASSWORDS[loginTeamKey];
+    if (!expectedPass || loginPassword.trim() !== expectedPass) {
+      setLoginError("Sai mật khẩu nhóm. Vui lòng kiểm tra lại với giáo viên.");
+      return;
+    }
+
+    try {
+      sessionStorage.setItem(authStorageKey, loginTeamKey);
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn sessionStorage
+    }
+
+    setMyTeamKey(loginTeamKey);
+    setIsTeamAuthenticated(true);
+    setLoginPassword("");
+    setLoginError("");
+    setNotice(`Đã đăng nhập ${TEAM_KEYS.find((t) => t.key === loginTeamKey)?.name || loginTeamKey}.`);
+  };
+
+  const handleSwitchTeamLogout = () => {
+    try {
+      sessionStorage.removeItem(authStorageKey);
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn sessionStorage
+    }
+    setIsTeamAuthenticated(false);
+    setLoginTeamKey(myTeamKey);
+    setLoginPassword("");
+    setLoginError("");
+  };
 
   const pickOptionForCurrentMcq = (optionLetter) => {
     if (!currentMcq) return;
@@ -284,6 +355,98 @@ export default function MemberDashboard({ roomCode }) {
     ? `linear-gradient(rgba(15, 23, 42, ${bgOverlay}), rgba(15, 23, 42, ${bgOverlay})), url("${lessonBgUrl}") center / cover fixed no-repeat`
     : stationTheme.background;
 
+  if (!isTeamAuthenticated) {
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          padding: "24px 16px",
+          fontFamily: "system-ui, sans-serif",
+          background: outerBackground,
+          boxSizing: "border-box",
+          display: "flex",
+          alignItems: "center",
+        }}
+      >
+        <form
+          onSubmit={handleTeamLogin}
+          style={{
+            width: "100%",
+            maxWidth: 420,
+            margin: "0 auto",
+            padding: 20,
+            borderRadius: 16,
+            background: stationTheme.cardBg,
+            boxShadow: "0 14px 36px rgba(15, 23, 42, 0.22)",
+            boxSizing: "border-box",
+          }}
+        >
+          <h2 style={{ margin: 0 }}>Đăng nhập Nhóm – Phòng {roomCode}</h2>
+          <p style={{ margin: "6px 0 14px", color: "#475569", fontSize: 14 }}>
+            Chọn đúng nhóm của tổ và nhập mật khẩu do giáo viên cung cấp.
+          </p>
+
+          <label style={{ display: "block", fontSize: 13, marginBottom: 4, fontWeight: 600 }}>
+            Chọn nhóm:
+          </label>
+          <select
+            value={loginTeamKey}
+            onChange={(e) => {
+              setLoginTeamKey(e.target.value);
+              setLoginError("");
+            }}
+            style={{ width: "100%", padding: 10, marginBottom: 12, boxSizing: "border-box" }}
+          >
+            {TEAM_KEYS.map((t) => (
+              <option key={t.key} value={t.key}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+
+          <label style={{ display: "block", fontSize: 13, marginBottom: 4, fontWeight: 600 }}>
+            Mật khẩu nhóm:
+          </label>
+          <input
+            type="password"
+            value={loginPassword}
+            onChange={(e) => {
+              setLoginPassword(e.target.value);
+              setLoginError("");
+            }}
+            placeholder="Nhập mật khẩu nhóm..."
+            required
+            style={{ width: "100%", padding: 10, boxSizing: "border-box" }}
+          />
+
+          {loginError && (
+            <p style={{ margin: "8px 0 0", color: "#dc2626", fontSize: 13, fontWeight: 600 }}>
+              {loginError}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            style={{
+              marginTop: 14,
+              padding: "12px 14px",
+              width: "100%",
+              fontSize: 15,
+              fontWeight: 700,
+              background: "#0f766e",
+              color: "#ffffff",
+              border: "none",
+              borderRadius: 8,
+              cursor: "pointer",
+            }}
+          >
+            Vào Cổng Nhóm
+          </button>
+        </form>
+      </div>
+    );
+  }
+
   return (
     <div
       style={{
@@ -307,7 +470,7 @@ export default function MemberDashboard({ roomCode }) {
       >
         <h2 style={{ margin: 0 }}>Cổng Nhóm – Phòng {roomCode}</h2>
         <p style={{ margin: "4px 0 12px", color: "#475569" }}>
-          {lesson.gradeLabel} · Trạm {stationNum} · {mcqQuestions.length} câu trắc nghiệm
+          {lesson?.gradeLabel || "Công nghệ"} · Trạm {stationNum} · {mcqQuestions.length} câu trắc nghiệm
         </p>
 
         {/* Đồng hồ đồng bộ trực tiếp theo trạm của giáo viên */}
@@ -347,18 +510,39 @@ export default function MemberDashboard({ roomCode }) {
           </div>
         </div>
 
-        <label style={{ display: "block", fontSize: 13, marginBottom: 4 }}>Chọn nhóm của bạn:</label>
-        <select
-          value={myTeamKey}
-          onChange={(e) => setMyTeamKey(e.target.value)}
-          style={{ width: "100%", padding: 10, marginBottom: 14 }}
+        {/* Nhóm đã khóa theo phiên đăng nhập */}
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 8,
+            padding: "10px 12px",
+            borderRadius: 10,
+            background: "#f1f5f9",
+            border: "1px solid #cbd5e1",
+            marginBottom: 14,
+          }}
         >
-          {TEAM_KEYS.map((t) => (
-            <option key={t.key} value={t.key}>
-              {t.name}
-            </option>
-          ))}
-        </select>
+          <div style={{ fontSize: 14 }}>
+            Đang đăng nhập: <strong>{myTeamName}</strong>
+          </div>
+          <button
+            type="button"
+            onClick={handleSwitchTeamLogout}
+            style={{
+              padding: "6px 10px",
+              fontSize: 13,
+              fontWeight: 600,
+              background: "#ffffff",
+              border: "1px solid #94a3b8",
+              borderRadius: 8,
+              cursor: "pointer",
+            }}
+          >
+            Đổi nhóm
+          </button>
+        </div>
 
         {/* Khối trắc nghiệm: tự chuyển Câu trước / Câu sau + Nộp bài tính thời gian */}
         {mcqQuestions.length > 0 && currentMcq ? (
