@@ -120,8 +120,8 @@ export default function MemberDashboard({ roomCode }) {
       : defaults.questions;
   const mediaList = Array.isArray(savedStation?.media) ? savedStation.media : [];
   const lessonBgUrl = savedStation?.bgImageUrl || "";
-const rawOverlay = Number(savedStation?.bgOverlay);
-const bgOverlay = Number.isFinite(rawOverlay) ? Math.min(0.85, Math.max(0, rawOverlay)) : 0.35;
+  const rawOverlay = Number(savedStation?.bgOverlay);
+  const bgOverlay = Number.isFinite(rawOverlay) ? Math.min(0.85, Math.max(0, rawOverlay)) : 0.35;
 
   const mcqQuestions = useMemo(
     () =>
@@ -148,7 +148,13 @@ const bgOverlay = Number.isFinite(rawOverlay) ? Math.min(0.85, Math.max(0, rawOv
       setLocalQIdx(0);
       setStartedAtMs(null);
     }
-  }, [roomCode, gradeKey, stationKey, myTeamKey, room?.teams?.[myTeamKey]?.submissions?.[stationKey]?.submittedAt]);
+  }, [
+    roomCode,
+    gradeKey,
+    stationKey,
+    myTeamKey,
+    room?.teams?.[myTeamKey]?.submissions?.[stationKey]?.submittedAt,
+  ]);
 
   // Ghi nhận thời điểm bắt đầu làm bài khi đồng hồ chạy hoặc HS chọn đáp án đầu tiên
   useEffect(() => {
@@ -174,7 +180,7 @@ const bgOverlay = Number.isFinite(rawOverlay) ? Math.min(0.85, Math.max(0, rawOv
 
     let correctCount = 0;
     const answersMap = {};
-    mcqQuestions.forEach((q, idx) => {
+    mcqQuestions.forEach((q) => {
       const chosen = draftAnswers[String(q._idx)] || "";
       answersMap[String(q._idx)] = chosen;
       if (q.answer && chosen && chosen.toUpperCase() === String(q.answer).toUpperCase()) {
@@ -229,12 +235,17 @@ const bgOverlay = Number.isFinite(rawOverlay) ? Math.min(0.85, Math.max(0, rawOv
   };
 
   const sendPeerReview = () => {
+    if (stationNum !== 2) {
+      setNotice("Chấm điểm chéo chỉ áp dụng ở Trạm 2.");
+      return;
+    }
     if (targetTeamKey === myTeamKey) {
       setNotice("Không thể tự chấm điểm cho nhóm mình.");
       return;
     }
     const toName = TEAM_KEYS.find((t) => t.key === targetTeamKey)?.name || targetTeamKey;
     push(ref(db, `rooms/${roomCode}/peerReviews`), {
+      station: 2,
       fromTeamKey: myTeamKey,
       fromTeamName: myTeamName,
       toTeamKey: targetTeamKey,
@@ -268,14 +279,13 @@ const bgOverlay = Number.isFinite(rawOverlay) ? Math.min(0.85, Math.max(0, rawOv
     },
   };
   const stationTheme = STATION_THEMES[stationNum] || STATION_THEMES[1];
- 
-const outerBackground = lessonBgUrl
-  ? `linear-gradient(rgba(15, 23, 42, ${bgOverlay}), rgba(15, 23, 42, ${bgOverlay})), url("${lessonBgUrl}") center / cover fixed no-repeat`
-  : stationTheme.background;
 
+  const outerBackground = lessonBgUrl
+    ? `linear-gradient(rgba(15, 23, 42, ${bgOverlay}), rgba(15, 23, 42, ${bgOverlay})), url("${lessonBgUrl}") center / cover fixed no-repeat`
+    : stationTheme.background;
 
   return (
-        <div
+    <div
       style={{
         minHeight: "100vh",
         padding: "24px 16px",
@@ -295,321 +305,326 @@ const outerBackground = lessonBgUrl
           boxSizing: "border-box",
         }}
       >
+        <h2 style={{ margin: 0 }}>Cổng Nhóm – Phòng {roomCode}</h2>
+        <p style={{ margin: "4px 0 12px", color: "#475569" }}>
+          {lesson.gradeLabel} · Trạm {stationNum} · {mcqQuestions.length} câu trắc nghiệm
+        </p>
 
-      <h2 style={{ margin: 0 }}>Cổng Nhóm – Phòng {roomCode}</h2>
-      <p style={{ margin: "4px 0 12px", color: "#475569" }}>
-        {lesson.gradeLabel} · Trạm {stationNum} · {mcqQuestions.length} câu trắc nghiệm
-      </p>
-
-      {/* Đồng hồ đồng bộ trực tiếp theo trạm của giáo viên */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          padding: "10px 14px",
-          borderRadius: 10,
-          marginBottom: 14,
-          background: activeTimer?.running ? "#ecfdf5" : "#f1f5f9",
-          border: `1px solid ${activeTimer?.running ? "#10b981" : "#cbd5e1"}`,
-        }}
-      >
-        <div>
-          <div style={{ fontSize: 12, color: "#475569" }}>Thời gian làm bài Trạm {stationNum}</div>
-          <div
-            style={{
-              fontSize: 13,
-              fontWeight: 600,
-              color: activeTimer?.running ? "#047857" : "#334155",
-            }}
-          >
-            {activeTimer?.running ? "Đang chạy (đồng bộ GV)" : "Đang tạm dừng / hết giờ"}
-          </div>
-        </div>
+        {/* Đồng hồ đồng bộ trực tiếp theo trạm của giáo viên */}
         <div
           style={{
-            fontSize: 28,
-            fontWeight: 800,
-            fontVariantNumeric: "tabular-nums",
-            color: remainingSec <= 10 && activeTimer?.running ? "#dc2626" : "#0f766e",
-          }}
-        >
-          {formatMMSS(remainingSec)}
-        </div>
-      </div>
-
-      <label style={{ display: "block", fontSize: 13, marginBottom: 4 }}>Chọn nhóm của bạn:</label>
-      <select
-        value={myTeamKey}
-        onChange={(e) => setMyTeamKey(e.target.value)}
-        style={{ width: "100%", padding: 10, marginBottom: 14 }}
-      >
-        {TEAM_KEYS.map((t) => (
-          <option key={t.key} value={t.key}>
-            {t.name}
-          </option>
-        ))}
-      </select>
-
-      {/* Khối trắc nghiệm: tự chuyển Câu trước / Câu sau + Nộp bài tính thời gian */}
-      {mcqQuestions.length > 0 && currentMcq ? (
-        <div
-          style={{
-            border: "1px solid #cbd5e1",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            padding: "10px 14px",
             borderRadius: 10,
-            padding: 12,
             marginBottom: 14,
-            background: "#f8fafc",
+            background: activeTimer?.running ? "#ecfdf5" : "#f1f5f9",
+            border: `1px solid ${activeTimer?.running ? "#10b981" : "#cbd5e1"}`,
           }}
         >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: 8,
-              marginBottom: 8,
-            }}
-          >
-            <button
-              onClick={() => setLocalQIdx((i) => Math.max(0, i - 1))}
-              disabled={safeMcqPos === 0}
-              style={{ padding: "6px 10px" }}
-            >
-              ← Câu trước
-            </button>
-            <strong style={{ fontSize: 13 }}>
-              Câu {safeMcqPos + 1}/{mcqQuestions.length} (Đã chọn {answeredTotal}/{mcqQuestions.length})
-            </strong>
-            <button
-              onClick={() => setLocalQIdx((i) => Math.min(mcqQuestions.length - 1, i + 1))}
-              disabled={safeMcqPos >= mcqQuestions.length - 1}
-              style={{ padding: "6px 10px" }}
-            >
-              Câu sau →
-            </button>
-          </div>
-
-          <div style={{ marginBottom: 8 }}>
-            <strong>Đề bài:</strong> {currentMcq.prompt}
-          </div>
-          {currentMcq?.imageUrl && (
-            <div style={{ margin: "8px 0 10px" }}>
-              <img
-                src={currentMcq.imageUrl}
-                alt={`Ảnh câu hỏi ${safeMcqPos + 1}`}
-                style={{
-                  maxWidth: "100%",
-                  maxHeight: 260,
-                  objectFit: "contain",
-                  borderRadius: 8,
-                  border: "1px solid #cbd5e1",
-                  display: "block",
-                }}
-              />
-            </div>
-          )}
-
-          {Array.isArray(currentMcq.options) && currentMcq.options.length > 0 && (
-            <ul style={{ paddingLeft: 20, margin: "0 0 10px" }}>
-              {currentMcq.options.map((o, i) => (
-                <li key={i}>{o}</li>
-              ))}
-            </ul>
-          )}
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-            {["A", "B", "C", "D"].map((opt) => {
-              const selected = draftAnswers[String(currentMcq._idx)] === opt;
-              return (
-                <button
-                  key={opt}
-                  onClick={() => pickOptionForCurrentMcq(opt)}
-                  style={{
-                    padding: 13,
-                    fontSize: 16,
-                    fontWeight: 700,
-                    background: selected ? "#0f766e" : "#ffffff",
-                    color: selected ? "#ffffff" : "#0f172a",
-                    border: "1px solid #0f766e",
-                    borderRadius: 8,
-                    cursor: "pointer",
-                  }}
-                >
-                  Chọn {opt}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            onClick={submitMcqQuiz}
-            style={{
-              marginTop: 12,
-              padding: "12px 14px",
-              width: "100%",
-              fontSize: 15,
-              fontWeight: 700,
-              background: "#0369a1",
-              color: "#ffffff",
-              border: "none",
-              borderRadius: 8,
-              cursor: "pointer",
-            }}
-          >
-            {submittedSnapshot ? "Gửi lại đáp án (cập nhật thời gian)" : "Nộp bài & Gửi đáp án"}
-          </button>
-
-          {submittedSnapshot && (
+          <div>
+            <div style={{ fontSize: 12, color: "#475569" }}>Thời gian làm bài Trạm {stationNum}</div>
             <div
               style={{
-                marginTop: 10,
-                padding: 8,
-                borderRadius: 8,
-                background: "#ecfdf5",
-                color: "#065f46",
                 fontSize: 13,
+                fontWeight: 600,
+                color: activeTimer?.running ? "#047857" : "#334155",
               }}
             >
-              Đã nộp <strong>{submittedSnapshot.answeredCount}/{submittedSnapshot.totalMcq}</strong> câu ·
-              Thời gian hoàn thành: <strong>{formatDuration(submittedSnapshot.durationSec)}</strong>
+              {activeTimer?.running ? "Đang chạy (đồng bộ GV)" : "Đang tạm dừng / hết giờ"}
             </div>
-          )}
-        </div>
-      ) : (
-        <div
-          style={{
-            border: "1px solid #cbd5e1",
-            borderRadius: 10,
-            padding: 12,
-            marginBottom: 14,
-            background: "#f8fafc",
-          }}
-        >
-          <strong>Nhiệm vụ Trạm {stationNum}:</strong> {questions[0]?.prompt}
-                    {questions[0]?.imageUrl && (
-            <div style={{ marginTop: 8 }}>
-              <img
-                src={questions[0].imageUrl}
-                alt={`Ảnh nhiệm vụ Trạm ${stationNum}`}
-                style={{
-                  maxWidth: "100%",
-                  maxHeight: 260,
-                  objectFit: "contain",
-                  borderRadius: 8,
-                  border: "1px solid #cbd5e1",
-                  display: "block",
-                }}
-              />
-            </div>
-          )}
-
-        </div>
-      )}
-
-      {/* Video học liệu đã gắn ở trạm */}
-      {mediaList.length > 0 && (
-        <div style={{ marginBottom: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-          {mediaList.map((m) => (
-            <div
-              key={m.id}
-              style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 10, background: "#fff" }}
-            >
-              <div style={{ fontWeight: 600, marginBottom: 6 }}>Video: {m.title}</div>
-              {m.kind === "youtube" && m.embedUrl ? (
-                <iframe
-                  src={m.embedUrl}
-                  title={m.title}
-                  style={{ width: "100%", height: 220, border: 0, borderRadius: 6 }}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                />
-              ) : (
-                <video src={m.url} controls style={{ width: "100%", maxHeight: 220, borderRadius: 6 }} />
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {stationNum === 2 && (
-        <div
-          style={{
-            border: "1px solid #cbd5e1",
-            borderRadius: 10,
-            padding: 12,
-            marginBottom: 14,
-          }}
-        >
-          <strong>Nộp tóm tắt Phiếu học tập (Trạm 2):</strong>
-          <textarea
-            rows={3}
-            value={phtSummary}
-            onChange={(e) => setPhtSummary(e.target.value)}
-            placeholder="Tóm tắt ngắn gọn kết quả nhóm..."
-            style={{ width: "100%", padding: 8, marginTop: 8, boxSizing: "border-box" }}
-          />
-          <button onClick={submitPht} style={{ marginTop: 8, padding: "10px 14px", width: "100%" }}>
-            Gửi trạng thái PHT
-          </button>
-        </div>
-      )}
-
-      {stationNum === 4 && (
-        <div
-          style={{
-            border: "1px solid #cbd5e1",
-            borderRadius: 10,
-            padding: 12,
-            marginBottom: 14,
-          }}
-        >
-          <strong>Gửi đề xuất vận dụng (Trạm 4):</strong>
-          <textarea
-            rows={3}
-            value={ideaS4}
-            onChange={(e) => setIdeaS4(e.target.value)}
-            placeholder="Nhập ý tưởng/biện pháp của nhóm..."
-            style={{ width: "100%", padding: 8, marginTop: 8, boxSizing: "border-box" }}
-          />
-          <button onClick={submitIdeaS4} style={{ marginTop: 8, padding: "10px 14px", width: "100%" }}>
-            Gửi ý tưởng
-          </button>
-        </div>
-      )}
-
-      <div style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 12 }}>
-        <strong>Chấm điểm chéo nhóm bạn (chờ GV duyệt):</strong>
-        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <select
-            value={targetTeamKey}
-            onChange={(e) => setTargetTeamKey(e.target.value)}
-            style={{ flex: 1, padding: 8 }}
+          </div>
+          <div
+            style={{
+              fontSize: 28,
+              fontWeight: 800,
+              fontVariantNumeric: "tabular-nums",
+              color: remainingSec <= 10 && activeTimer?.running ? "#dc2626" : "#0f766e",
+            }}
           >
-            {TEAM_KEYS.filter((t) => t.key !== myTeamKey).map((t) => (
-              <option key={t.key} value={t.key}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-          <select value={points} onChange={(e) => setPoints(e.target.value)} style={{ padding: 8 }}>
-            <option value={1}>+1 điểm</option>
-            <option value={2}>+2 điểm</option>
-          </select>
+            {formatMMSS(remainingSec)}
+          </div>
         </div>
-        <input
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder="1 lý do ngắn (VD: Trình bày rõ, đúng SGK)"
-          style={{ width: "100%", padding: 8, marginTop: 8, boxSizing: "border-box" }}
-        />
-        <button onClick={sendPeerReview} style={{ marginTop: 8, padding: "10px 14px", width: "100%" }}>
-          Gửi đánh giá chéo
-        </button>
+
+        <label style={{ display: "block", fontSize: 13, marginBottom: 4 }}>Chọn nhóm của bạn:</label>
+        <select
+          value={myTeamKey}
+          onChange={(e) => setMyTeamKey(e.target.value)}
+          style={{ width: "100%", padding: 10, marginBottom: 14 }}
+        >
+          {TEAM_KEYS.map((t) => (
+            <option key={t.key} value={t.key}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+
+        {/* Khối trắc nghiệm: tự chuyển Câu trước / Câu sau + Nộp bài tính thời gian */}
+        {mcqQuestions.length > 0 && currentMcq ? (
+          <div
+            style={{
+              border: "1px solid #cbd5e1",
+              borderRadius: 10,
+              padding: 12,
+              marginBottom: 14,
+              background: "#f8fafc",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 8,
+                marginBottom: 8,
+              }}
+            >
+              <button
+                onClick={() => setLocalQIdx((i) => Math.max(0, i - 1))}
+                disabled={safeMcqPos === 0}
+                style={{ padding: "6px 10px" }}
+              >
+                ← Câu trước
+              </button>
+              <strong style={{ fontSize: 13 }}>
+                Câu {safeMcqPos + 1}/{mcqQuestions.length} (Đã chọn {answeredTotal}/
+                {mcqQuestions.length})
+              </strong>
+              <button
+                onClick={() => setLocalQIdx((i) => Math.min(mcqQuestions.length - 1, i + 1))}
+                disabled={safeMcqPos >= mcqQuestions.length - 1}
+                style={{ padding: "6px 10px" }}
+              >
+                Câu sau →
+              </button>
+            </div>
+
+            <div style={{ marginBottom: 8 }}>
+              <strong>Đề bài:</strong> {currentMcq.prompt}
+            </div>
+            {currentMcq?.imageUrl && (
+              <div style={{ margin: "8px 0 10px" }}>
+                <img
+                  src={currentMcq.imageUrl}
+                  alt={`Ảnh câu hỏi ${safeMcqPos + 1}`}
+                  style={{
+                    maxWidth: "100%",
+                    maxHeight: 260,
+                    objectFit: "contain",
+                    borderRadius: 8,
+                    border: "1px solid #cbd5e1",
+                    display: "block",
+                  }}
+                />
+              </div>
+            )}
+
+            {Array.isArray(currentMcq.options) && currentMcq.options.length > 0 && (
+              <ul style={{ paddingLeft: 20, margin: "0 0 10px" }}>
+                {currentMcq.options.map((o, i) => (
+                  <li key={i}>{o}</li>
+                ))}
+              </ul>
+            )}
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              {["A", "B", "C", "D"].map((opt) => {
+                const selected = draftAnswers[String(currentMcq._idx)] === opt;
+                return (
+                  <button
+                    key={opt}
+                    onClick={() => pickOptionForCurrentMcq(opt)}
+                    style={{
+                      padding: 13,
+                      fontSize: 16,
+                      fontWeight: 700,
+                      background: selected ? "#0f766e" : "#ffffff",
+                      color: selected ? "#ffffff" : "#0f172a",
+                      border: "1px solid #0f766e",
+                      borderRadius: 8,
+                      cursor: "pointer",
+                    }}
+                  >
+                    Chọn {opt}
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              onClick={submitMcqQuiz}
+              style={{
+                marginTop: 12,
+                padding: "12px 14px",
+                width: "100%",
+                fontSize: 15,
+                fontWeight: 700,
+                background: "#0369a1",
+                color: "#ffffff",
+                border: "none",
+                borderRadius: 8,
+                cursor: "pointer",
+              }}
+            >
+              {submittedSnapshot ? "Gửi lại đáp án (cập nhật thời gian)" : "Nộp bài & Gửi đáp án"}
+            </button>
+
+            {submittedSnapshot && (
+              <div
+                style={{
+                  marginTop: 10,
+                  padding: 8,
+                  borderRadius: 8,
+                  background: "#ecfdf5",
+                  color: "#065f46",
+                  fontSize: 13,
+                }}
+              >
+                Đã nộp{" "}
+                <strong>
+                  {submittedSnapshot.answeredCount}/{submittedSnapshot.totalMcq}
+                </strong>{" "}
+                câu · Thời gian hoàn thành:{" "}
+                <strong>{formatDuration(submittedSnapshot.durationSec)}</strong>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div
+            style={{
+              border: "1px solid #cbd5e1",
+              borderRadius: 10,
+              padding: 12,
+              marginBottom: 14,
+              background: "#f8fafc",
+            }}
+          >
+            <strong>Nhiệm vụ Trạm {stationNum}:</strong> {questions[0]?.prompt}
+            {questions[0]?.imageUrl && (
+              <div style={{ marginTop: 8 }}>
+                <img
+                  src={questions[0].imageUrl}
+                  alt={`Ảnh nhiệm vụ Trạm ${stationNum}`}
+                  style={{
+                    maxWidth: "100%",
+                    maxHeight: 260,
+                    objectFit: "contain",
+                    borderRadius: 8,
+                    border: "1px solid #cbd5e1",
+                    display: "block",
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Video học liệu đã gắn ở trạm */}
+        {mediaList.length > 0 && (
+          <div style={{ marginBottom: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+            {mediaList.map((m) => (
+              <div
+                key={m.id}
+                style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 10, background: "#fff" }}
+              >
+                <div style={{ fontWeight: 600, marginBottom: 6 }}>Video: {m.title}</div>
+                {m.kind === "youtube" && m.embedUrl ? (
+                  <iframe
+                    src={m.embedUrl}
+                    title={m.title}
+                    style={{ width: "100%", height: 220, border: 0, borderRadius: 6 }}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                ) : (
+                  <video src={m.url} controls style={{ width: "100%", maxHeight: 220, borderRadius: 6 }} />
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {stationNum === 2 && (
+          <div
+            style={{
+              border: "1px solid #cbd5e1",
+              borderRadius: 10,
+              padding: 12,
+              marginBottom: 14,
+            }}
+          >
+            <strong>Nộp tóm tắt Phiếu học tập (Trạm 2):</strong>
+            <textarea
+              rows={3}
+              value={phtSummary}
+              onChange={(e) => setPhtSummary(e.target.value)}
+              placeholder="Tóm tắt ngắn gọn kết quả nhóm..."
+              style={{ width: "100%", padding: 8, marginTop: 8, boxSizing: "border-box" }}
+            />
+            <button onClick={submitPht} style={{ marginTop: 8, padding: "10px 14px", width: "100%" }}>
+              Gửi trạng thái PHT
+            </button>
+          </div>
+        )}
+
+        {stationNum === 4 && (
+          <div
+            style={{
+              border: "1px solid #cbd5e1",
+              borderRadius: 10,
+              padding: 12,
+              marginBottom: 14,
+            }}
+          >
+            <strong>Gửi đề xuất vận dụng (Trạm 4):</strong>
+            <textarea
+              rows={3}
+              value={ideaS4}
+              onChange={(e) => setIdeaS4(e.target.value)}
+              placeholder="Nhập ý tưởng/biện pháp của nhóm..."
+              style={{ width: "100%", padding: 8, marginTop: 8, boxSizing: "border-box" }}
+            />
+            <button onClick={submitIdeaS4} style={{ marginTop: 8, padding: "10px 14px", width: "100%" }}>
+              Gửi ý tưởng
+            </button>
+          </div>
+        )}
+
+        {stationNum === 2 && (
+          <div style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 12 }}>
+            <strong>Chấm điểm chéo nhóm bạn (chờ GV duyệt):</strong>
+            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+              <select
+                value={targetTeamKey}
+                onChange={(e) => setTargetTeamKey(e.target.value)}
+                style={{ flex: 1, padding: 8 }}
+              >
+                {TEAM_KEYS.filter((t) => t.key !== myTeamKey).map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+              <select value={points} onChange={(e) => setPoints(e.target.value)} style={{ padding: 8 }}>
+                <option value={1}>+1 điểm</option>
+                <option value={2}>+2 điểm</option>
+              </select>
+            </div>
+            <input
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="1 lý do ngắn (VD: Trình bày rõ, đúng SGK)"
+              style={{ width: "100%", padding: 8, marginTop: 8, boxSizing: "border-box" }}
+            />
+            <button onClick={sendPeerReview} style={{ marginTop: 8, padding: "10px 14px", width: "100%" }}>
+              Gửi đánh giá chéo
+            </button>
+          </div>
+        )}
+
+        {notice && <p style={{ marginTop: 12, color: "#0f766e", fontWeight: 600 }}>{notice}</p>}
       </div>
-          {notice && <p style={{ marginTop: 12, color: "#0f766e", fontWeight: 600 }}>{notice}</p>}
-      </div>
-      </div>
+    </div>
   );
 }
-
