@@ -222,6 +222,18 @@ export default function MemberDashboard({ roomCode }) {
     setNotice(`Đã đăng nhập ${TEAM_KEYS.find((t) => t.key === loginTeamKey)?.name || loginTeamKey}.`);
   };
 
+  const handleLogout = () => {
+    try {
+      sessionStorage.removeItem(authStorageKey);
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn sessionStorage
+    }
+    setIsTeamAuthenticated(false);
+    setLoginPassword("");
+    setLoginError("");
+    setNotice("");
+  };
+
   const pickOptionForCurrentMcq = (optionLetter) => {
     if (!currentMcq) return;
     const now = Date.now();
@@ -498,9 +510,13 @@ export default function MemberDashboard({ roomCode }) {
           </div>
         </div>
 
-        {/* Nhóm đã khóa theo phiên đăng nhập */}
+        {/* Nhóm đã khóa theo phiên đăng nhập + nút Đăng xuất */}
         <div
           style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 8,
             padding: "10px 12px",
             borderRadius: 10,
             background: "#f1f5f9",
@@ -509,7 +525,25 @@ export default function MemberDashboard({ roomCode }) {
             fontSize: 14,
           }}
         >
-          Đang đăng nhập: <strong>{myTeamName}</strong>
+          <div>
+            Đang đăng nhập: <strong>{myTeamName}</strong>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            style={{
+              padding: "6px 10px",
+              fontSize: 13,
+              fontWeight: 600,
+              background: "#ffffff",
+              color: "#b91c1c",
+              border: "1px solid #fca5a5",
+              borderRadius: 8,
+              cursor: "pointer",
+            }}
+          >
+            Đăng xuất
+          </button>
         </div>
 
         {/* Khối trắc nghiệm: tự chuyển Câu trước / Câu sau + Nộp bài tính thời gian */}
