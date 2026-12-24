@@ -222,18 +222,6 @@ export default function MemberDashboard({ roomCode }) {
     setNotice(`Đã đăng nhập ${TEAM_KEYS.find((t) => t.key === loginTeamKey)?.name || loginTeamKey}.`);
   };
 
-  const handleSwitchTeamLogout = () => {
-    try {
-      sessionStorage.removeItem(authStorageKey);
-    } catch {
-      // Bỏ qua nếu trình duyệt chặn sessionStorage
-    }
-    setIsTeamAuthenticated(false);
-    setLoginTeamKey(myTeamKey);
-    setLoginPassword("");
-    setLoginError("");
-  };
-
   const pickOptionForCurrentMcq = (optionLetter) => {
     if (!currentMcq) return;
     const now = Date.now();
@@ -513,35 +501,15 @@ export default function MemberDashboard({ roomCode }) {
         {/* Nhóm đã khóa theo phiên đăng nhập */}
         <div
           style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 8,
             padding: "10px 12px",
             borderRadius: 10,
             background: "#f1f5f9",
             border: "1px solid #cbd5e1",
             marginBottom: 14,
+            fontSize: 14,
           }}
         >
-          <div style={{ fontSize: 14 }}>
-            Đang đăng nhập: <strong>{myTeamName}</strong>
-          </div>
-          <button
-            type="button"
-            onClick={handleSwitchTeamLogout}
-            style={{
-              padding: "6px 10px",
-              fontSize: 13,
-              fontWeight: 600,
-              background: "#ffffff",
-              border: "1px solid #94a3b8",
-              borderRadius: 8,
-              cursor: "pointer",
-            }}
-          >
-            Đổi nhóm
-          </button>
+          Đang đăng nhập: <strong>{myTeamName}</strong>
         </div>
 
         {/* Khối trắc nghiệm: tự chuyển Câu trước / Câu sau + Nộp bài tính thời gian */}
