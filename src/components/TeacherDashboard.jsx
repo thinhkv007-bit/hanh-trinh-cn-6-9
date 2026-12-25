@@ -177,6 +177,8 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
   const [activeTab, setActiveTab] = useState("present"); // "present" | "admin"
   const [previewStation, setPreviewStation] = useState(1);
   const [selectedTeamS2, setSelectedTeamS2] = useState("");
+  const [phtZoom, setPhtZoom] = useState(1);
+  const [phtFitMode, setPhtFitMode] = useState("contain"); // "contain" | "cover"
 
   const [room, setRoom] = useState(null);
   const [qrUrl, setQrUrl] = useState("");
@@ -722,7 +724,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
     <div
       ref={containerRef}
       style={{
-        padding: "10px 14px",
+        padding: "8px 12px",
         fontFamily: "system-ui, sans-serif",
         width: "100%",
         maxWidth: "100%",
@@ -733,7 +735,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
         boxSizing: "border-box",
       }}
     >
-      {/* Thanh tiêu đề + Đồng hồ Trạm 2 (khi trình chiếu Trạm 2) + 2 thẻ Trình chiếu / Quản trị */}
+      {/* Thanh tiêu đề + Đồng hồ Trạm 2 + 2 thẻ Trình chiếu / Quản trị */}
       <div
         style={{
           display: "flex",
@@ -742,14 +744,14 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
           flexWrap: "wrap",
           alignItems: "center",
           background: "#ffffff",
-          padding: "10px 16px",
+          padding: "8px 14px",
           borderRadius: 12,
           border: "1px solid #cbd5e1",
         }}
       >
         <div>
-          <h2 style={{ margin: 0, fontSize: 22 }}>Cổng Giáo viên – Hành trình săn kho báu</h2>
-          <p style={{ margin: "2px 0 0", color: "#475569", fontSize: 14 }}>
+          <h2 style={{ margin: 0, fontSize: 20 }}>Cổng Giáo viên – Hành trình săn kho báu</h2>
+          <p style={{ margin: "2px 0 0", color: "#475569", fontSize: 13 }}>
             Phòng: <strong>{roomCode}</strong> · {lesson.gradeLabel} – {lesson.title} · HS đang ở{" "}
             <strong>Trạm {syncedStationNum}</strong>
           </p>
@@ -771,7 +773,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               <span style={{ fontSize: 12, fontWeight: 700, color: "#047857" }}>T2:</span>
               <strong
                 style={{
-                  fontSize: 24,
+                  fontSize: 22,
                   fontVariantNumeric: "tabular-nums",
                   color: displaySec <= 10 && currentTimerObj?.running ? "#dc2626" : "#0f766e",
                 }}
@@ -824,24 +826,24 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
       </div>
 
       {errMsg && (
-        <div style={{ marginTop: 10, padding: "8px 12px", borderRadius: 8, background: "#fee2e2", color: "#991b1b" }}>
+        <div style={{ marginTop: 8, padding: "8px 12px", borderRadius: 8, background: "#fee2e2", color: "#991b1b" }}>
           Lỗi đồng bộ Firebase: {errMsg}
         </div>
       )}
       {statusMsg && (
-        <div style={{ marginTop: 10, padding: "6px 12px", borderRadius: 8, background: "#ecfdf5", color: "#065f46", fontSize: 13 }}>
+        <div style={{ marginTop: 8, padding: "6px 12px", borderRadius: 8, background: "#ecfdf5", color: "#065f46", fontSize: 13 }}>
           {statusMsg}
         </div>
       )}
 
       {/* ================= THẺ TRÌNH CHIẾU ================= */}
       {activeTab === "present" && (
-        <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 10 }}>
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: isStation2Present ? "190px 1fr" : "132px 1fr",
-              gap: 12,
+              gridTemplateColumns: isStation2Present ? "172px 1fr" : "132px 1fr",
+              gap: 10,
               alignItems: "stretch",
             }}
           >
@@ -850,9 +852,9 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               style={{
                 display: "flex",
                 flexDirection: "column",
-                gap: 8,
+                gap: 6,
                 background: "#ffffff",
-                padding: 10,
+                padding: 8,
                 borderRadius: 12,
                 border: "1px solid #cbd5e1",
               }}
@@ -867,19 +869,19 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     type="button"
                     onClick={() => handleSelectPresentStation(st)}
                     style={{
-                      padding: isStation2Present ? "10px 10px" : "14px 10px",
+                      padding: isStation2Present ? "8px 9px" : "14px 10px",
                       borderRadius: 10,
                       border: isSynced ? "2px solid #0f766e" : "1px solid #cbd5e1",
                       background: isSelected ? "#0f766e" : "#f1f5f9",
                       color: isSelected ? "#ffffff" : "#0f172a",
                       fontWeight: 700,
-                      fontSize: 15,
+                      fontSize: 14,
                       cursor: "pointer",
                       textAlign: "left",
                     }}
                   >
                     <div>Trạm {st}</div>
-                    <div style={{ fontSize: 12, opacity: 0.9, marginTop: 2 }}>
+                    <div style={{ fontSize: 11, opacity: 0.9, marginTop: 1 }}>
                       {formatMMSS(displayByStation[key] ?? 0)}
                       {stationTimers[key]?.running ? " ▶" : ""}
                       {isSynced ? " · HS" : ""}
@@ -889,15 +891,18 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               })}
 
               {isStation2Present && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 2 }}>
                   {Object.entries(teams).map(([key, t]) => {
                     const isViewing = selectedTeamS2 === key;
                     return (
                       <div
                         key={key}
-                        onClick={() => setSelectedTeamS2(key)}
+                        onClick={() => {
+                          setSelectedTeamS2(key);
+                          setPhtZoom(1);
+                        }}
                         style={{
-                          padding: "8px 10px",
+                          padding: "7px 9px",
                           borderRadius: 10,
                           border: isViewing ? "2px solid #0369a1" : "1px solid #cbd5e1",
                           background: isViewing ? "#e0f2fe" : "#f8fafc",
@@ -905,14 +910,14 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                         }}
                       >
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                          <strong style={{ fontSize: 14 }}>{t.name}</strong>
-                          <span style={{ fontSize: 16, fontWeight: 800, color: "#0f766e" }}>{t.score} đ</span>
+                          <strong style={{ fontSize: 13 }}>{t.name}</strong>
+                          <span style={{ fontSize: 15, fontWeight: 800, color: "#0f766e" }}>{t.score} đ</span>
                         </div>
-                        <div style={{ fontSize: 11, color: "#475569", marginTop: 2 }}>
+                        <div style={{ fontSize: 11, color: "#475569", marginTop: 1 }}>
                           {t.phtImageUrl ? "Có ảnh PHT" : t.phtStatus || "Chưa nộp"}
                         </div>
                         <div
-                          style={{ display: "flex", gap: 4, marginTop: 6 }}
+                          style={{ display: "flex", gap: 4, marginTop: 5 }}
                           onClick={(e) => e.stopPropagation()}
                         >
                           <button type="button" onClick={() => adjustScore(key, 1)}>+1</button>
@@ -930,7 +935,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                 onClick={syncPreviewToStudents}
                 style={{
                   marginTop: "auto",
-                  padding: "10px 8px",
+                  padding: "9px 8px",
                   borderRadius: 8,
                   border: "1px solid #0369a1",
                   background: "#e0f2fe",
@@ -944,54 +949,100 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               </button>
             </div>
 
-            {/* Khung chính bên phải: Nội dung trạm hoặc sản phẩm PHT nhóm được chọn */}
+            {/* Khung chính bên phải */}
             <div
               style={{
                 border: "1px solid #cbd5e1",
                 borderRadius: 12,
-                padding: 24,
-                minHeight: isStation2Present ? "calc(100vh - 130px)" : 420,
+                padding: isStation2Present && activeTeamS2 ? 10 : 24,
+                minHeight: isStation2Present ? "calc(100vh - 108px)" : 420,
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
                 boxSizing: "border-box",
-                ...presentBgStyle,
+                ...(isStation2Present && activeTeamS2
+                  ? { background: "#0f172a", color: "#ffffff" }
+                  : presentBgStyle),
               }}
             >
               {isStation2Present && activeTeamS2 ? (
-                <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+                <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: 8 }}>
+                  {/* Thanh điều khiển PHT gọn 1 dòng */}
                   <div
                     style={{
                       display: "flex",
                       justifyContent: "space-between",
                       alignItems: "center",
-                      gap: 10,
-                      marginBottom: 14,
+                      gap: 8,
                       flexWrap: "wrap",
+                      background: "rgba(15, 23, 42, 0.85)",
+                      padding: "6px 10px",
+                      borderRadius: 8,
                     }}
                   >
-                    <div style={{ fontSize: 24, fontWeight: 800 }}>
-                      Sản phẩm PHT – {activeTeamS2.name} ({activeTeamS2.score} đ)
+                    <div style={{ fontSize: 15, fontWeight: 700 }}>
+                      {activeTeamS2.name} ({activeTeamS2.score} đ) · {activeTeamS2.phtSummary || "PHT"}
                     </div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+
+                    <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                       {Object.entries(teams).map(([k, tm]) => (
                         <button
                           key={k}
                           type="button"
-                          onClick={() => setSelectedTeamS2(k)}
+                          onClick={() => {
+                            setSelectedTeamS2(k);
+                            setPhtZoom(1);
+                          }}
                           style={{
-                            padding: "6px 10px",
+                            padding: "4px 8px",
+                            fontSize: 12,
                             fontWeight: selectedTeamS2 === k ? 700 : 500,
                           }}
                         >
                           {tm.name}
                         </button>
                       ))}
+
                       <button
                         type="button"
-                        onClick={() => setSelectedTeamS2("")}
+                        onClick={() => setPhtZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
+                      >
+                        -
+                      </button>
+                      <input
+                        type="range"
+                        min={1}
+                        max={2.5}
+                        step={0.05}
+                        value={phtZoom}
+                        onChange={(e) => setPhtZoom(Number(e.target.value))}
+                        style={{ width: 88 }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPhtZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
+                      >
+                        +
+                      </button>
+                      <button type="button" onClick={() => setPhtZoom(1)}>
+                        {Math.round(phtZoom * 100)}%
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPhtFitMode((m) => (m === "contain" ? "cover" : "contain"))}
+                      >
+                        {phtFitMode === "contain" ? "Phủ kín" : "Trọn lề"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedTeamS2("");
+                          setPhtZoom(1);
+                        }}
                         style={{
-                          padding: "6px 14px",
+                          padding: "4px 12px",
                           background: "#dc2626",
                           color: "#ffffff",
                           border: "none",
@@ -1005,28 +1056,17 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     </div>
                   </div>
 
-                  <div
-                    style={{
-                      padding: 14,
-                      borderRadius: 10,
-                      background: "rgba(255,255,255,0.95)",
-                      color: "#0f172a",
-                      fontSize: 20,
-                      marginBottom: 14,
-                    }}
-                  >
-                    <strong>Tóm tắt:</strong> {activeTeamS2.phtSummary || "Chưa có tóm tắt"}
-                  </div>
-
+                  {/* Vùng ảnh PHT phủ rộng + hỗ trợ zoom */}
                   <div
                     style={{
                       flex: 1,
+                      overflow: "auto",
+                      borderRadius: 8,
+                      background: "#ffffff",
                       display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      background: "rgba(255,255,255,0.95)",
-                      borderRadius: 12,
-                      padding: 12,
+                      alignItems: phtZoom > 1 ? "flex-start" : "center",
+                      justifyContent: phtZoom > 1 ? "flex-start" : "center",
+                      minHeight: "calc(100vh - 178px)",
                     }}
                   >
                     {activeTeamS2.phtImageUrl ? (
@@ -1034,14 +1074,15 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                         src={activeTeamS2.phtImageUrl}
                         alt={`Sản phẩm PHT ${activeTeamS2.name}`}
                         style={{
-                          maxWidth: "100%",
-                          maxHeight: "calc(100vh - 290px)",
-                          objectFit: "contain",
-                          borderRadius: 8,
+                          width: phtZoom === 1 ? "100%" : `${phtZoom * 100}%`,
+                          height: phtZoom === 1 ? "100%" : "auto",
+                          maxWidth: "none",
+                          objectFit: phtZoom === 1 ? phtFitMode : "contain",
+                          display: "block",
                         }}
                       />
                     ) : (
-                      <div style={{ color: "#475569", fontSize: 20 }}>
+                      <div style={{ color: "#475569", fontSize: 22, padding: 24 }}>
                         Nhóm chưa tải ảnh sản phẩm PHT.
                       </div>
                     )}

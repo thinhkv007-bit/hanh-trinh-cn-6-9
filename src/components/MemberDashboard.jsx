@@ -39,7 +39,7 @@ function formatDuration(sec) {
   return `${m}p ${String(s).padStart(2, "0")}s`;
 }
 
-const compressPhtImage = (file, { maxWidth = 1024, maxHeight = 768, quality = 0.68 } = {}) =>
+const compressPhtImage = (file, { maxWidth = 1600, maxHeight = 1120, quality = 0.78 } = {}) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Không đọc được ảnh sản phẩm."));
@@ -56,8 +56,8 @@ const compressPhtImage = (file, { maxWidth = 1024, maxHeight = 768, quality = 0.
 
         let q = quality;
         let dataUrl = canvas.toDataURL("image/jpeg", q);
-        while (dataUrl.length > 380_000 && q > 0.35) {
-          q -= 0.1;
+        while (dataUrl.length > 900_000 && q > 0.42) {
+          q -= 0.08;
           dataUrl = canvas.toDataURL("image/jpeg", q);
         }
         resolve(dataUrl);
@@ -65,6 +65,23 @@ const compressPhtImage = (file, { maxWidth = 1024, maxHeight = 768, quality = 0.
       img.src = reader.result;
     };
     reader.readAsDataURL(file);
+  });
+
+const rotateDataUrl90 = (dataUrl) =>
+  new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onerror = () => reject(new Error("Không xoay được ảnh."));
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = img.height;
+      canvas.height = img.width;
+      const ctx = canvas.getContext("2d");
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(Math.PI / 2);
+      ctx.drawImage(img, -img.width / 2, -img.height / 2);
+      resolve(canvas.toDataURL("image/jpeg", 0.78));
+    };
+    img.src = dataUrl;
   });
 
 function buildStationDefaults(lesson, stationNum) {
@@ -118,7 +135,6 @@ export default function MemberDashboard({ roomCode }) {
 
   const [remainingSec, setRemainingSec] = useState(0);
 
-  // Điều hướng trắc nghiệm độc lập cho từng nhóm
   const [localQIdx, setLocalQIdx] = useState(0);
   const [draftAnswers, setDraftAnswers] = useState({});
   const [startedAtMs, setStartedAtMs] = useState(null);
@@ -223,7 +239,12 @@ export default function MemberDashboard({ roomCode }) {
       setPhtImageData(teamData.phtImageUrl);
       setPhtImageName(teamData.phtImageName || "Ảnh sản phẩm đã gửi");
     }
-  }, [room?.teams?.[myTeamKey]?.phtImageUrl, room?.teams?.[myTeamKey]?.phtImageName, myTeamKey, phtImageData]);
+  }, [
+    room?.teams?.[myTeamKey]?.phtImageUrl,
+    room?.teams?.[myTeamKey]?.phtImageName,
+    myTeamKey,
+    phtImageData,
+  ]);
 
   useEffect(() => {
     if (targetTeamKey === myTeamKey) {
@@ -337,7 +358,7 @@ export default function MemberDashboard({ roomCode }) {
       const compressed = await compressPhtImage(file);
       setPhtImageData(compressed);
       setPhtImageName(file.name || "san-pham-pht.jpg");
-      setNotice("Đã chọn ảnh sản phẩm PHT. Nhớ bấm Gửi trạng thái & sản phẩm PHT.");
+      setNotice("Đã chọn ảnh sản phẩm PHT. Có thể xoay 90° rồi bấm Gửi trạng thái & sản phẩm PHT.");
     } catch (err) {
       setNotice(err?.message || "Không xử lý được ảnh PHT.");
     } finally {
@@ -346,16 +367,50 @@ export default function MemberDashboard({ roomCode }) {
     }
   };
 
+  const handleRotatePht = async () => {
+    if (!phtImageData) return;
+    setIsUploadingPht(true);
+    try {
+      const rotated = await rotateDataUrl90(phtImageData);
+      setPhtImageData(rotated);
+      setNotice("Đã xoay ảnh PHT 90°.");
+    } catch (err) {
+      setNotice(err?.message || "Không xoay được ảnh.");
+    } finally {
+      setIsUploadingPht(false);
+    }
+  };
+
   const submitPht = async () => {
-    const summaryText = phtSummary.trim() || (phtImageData ? "Đã gửi ảnh sản phẩm PHT" : "Đã hoàn thành phiếu giấy");
-    await update(ref(db, `rooms/${roomCode}/teams/${myTeamKey}`), {
-      phtStatus: "Đã nộp",
-      phtSummary: summaryText,
-      phtImageUrl: phtImageData || "",
-      phtImageName: phtImageName || "",
-      phtUpdatedAt: Date.now(),
-    });
-    setNotice("Đã gửi sản phẩm PHT lên màn hình giáo viên.");
+    const summaryText =
+      phtSummary.trim() ||
+      (phtImageData ? "Đã gửi ảnh sản phẩm PHT" : "Đã hoàn thành phiếu giấy");
+    try {
+      await update(ref(db, `rooms/${roomCode}/teams/${myTeamKey}`), {
+        phtStatus: "Đã nộp",
+        phtSummary: summaryText,
+        phtImageUrl: phtImageData || "",
+        phtImageName: phtImageName || "",
+        phtUpdatedAt: Date.now(),
+      });
+      setNotice("Đã gửi sản phẩm PHT lên màn hình giáo viên.");
+    } catch {
+      if (phtImageData) {
+        const smaller = await compressPhtImage(
+          await (await fetch(phtImageData)).blob(),
+          { maxWidth: 1200, maxHeight: 840, quality: 0.6 }
+        );
+        await update(ref(db, `rooms/${roomCode}/teams/${myTeamKey}`), {
+          phtStatus: "Đã nộp",
+          phtSummary: summaryText,
+          phtImageUrl: smaller,
+          phtImageName: phtImageName || "",
+          phtUpdatedAt: Date.now(),
+        });
+        setPhtImageData(smaller);
+        setNotice("Đã tự nén nhẹ ảnh để gửi thành công lên màn hình giáo viên.");
+      }
+    }
   };
 
   const submitIdeaS4 = () => {
@@ -519,7 +574,6 @@ export default function MemberDashboard({ roomCode }) {
           {lesson?.gradeLabel || "Công nghệ"} · Trạm {stationNum} · {mcqQuestions.length} câu trắc nghiệm
         </p>
 
-        {/* Đồng hồ đồng bộ trực tiếp theo trạm của giáo viên */}
         <div
           style={{
             display: "flex",
@@ -556,7 +610,6 @@ export default function MemberDashboard({ roomCode }) {
           </div>
         </div>
 
-        {/* Nhóm đã khóa theo phiên đăng nhập + nút Đăng xuất */}
         <div
           style={{
             display: "flex",
@@ -785,9 +838,9 @@ export default function MemberDashboard({ roomCode }) {
               background: "#ffffff",
             }}
           >
-            <strong>Nộp sản phẩm Phiếu học tập (Trạm 2):</strong>
+            <strong>Nộp sản phẩm Phiếu học tập A4 ngang (Trạm 2):</strong>
             <textarea
-              rows={3}
+              rows={2}
               value={phtSummary}
               onChange={(e) => setPhtSummary(e.target.value)}
               placeholder="Tóm tắt ngắn gọn kết quả nhóm..."
@@ -833,7 +886,7 @@ export default function MemberDashboard({ roomCode }) {
                   fontSize: 13,
                 }}
               >
-                Tải ảnh từ máy
+                Tải ảnh A4 từ máy
                 <input
                   type="file"
                   accept="image/*"
@@ -844,7 +897,7 @@ export default function MemberDashboard({ roomCode }) {
             </div>
 
             {isUploadingPht && (
-              <div style={{ fontSize: 12, color: "#0369a1", marginTop: 6 }}>Đang nén ảnh...</div>
+              <div style={{ fontSize: 12, color: "#0369a1", marginTop: 6 }}>Đang xử lý ảnh...</div>
             )}
 
             {phtImageData && (
@@ -854,24 +907,38 @@ export default function MemberDashboard({ roomCode }) {
                   alt="Xem trước sản phẩm PHT"
                   style={{
                     width: "100%",
-                    maxHeight: 240,
+                    maxHeight: 260,
                     objectFit: "contain",
                     borderRadius: 8,
                     border: "1px solid #cbd5e1",
                   }}
                 />
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 8,
+                    marginTop: 6,
+                    flexWrap: "wrap",
+                  }}
+                >
                   <span style={{ fontSize: 12, color: "#475569" }}>{phtImageName}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPhtImageData("");
-                      setPhtImageName("");
-                    }}
-                    style={{ color: "#b91c1c", fontSize: 12 }}
-                  >
-                    Xóa ảnh
-                  </button>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <button type="button" onClick={handleRotatePht} style={{ fontSize: 12 }}>
+                      Xoay 90°
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhtImageData("");
+                        setPhtImageName("");
+                      }}
+                      style={{ color: "#b91c1c", fontSize: 12 }}
+                    >
+                      Xóa ảnh
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
