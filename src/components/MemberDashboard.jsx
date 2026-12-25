@@ -39,6 +39,34 @@ function formatDuration(sec) {
   return `${m}p ${String(s).padStart(2, "0")}s`;
 }
 
+const compressPhtImage = (file, { maxWidth = 1024, maxHeight = 768, quality = 0.68 } = {}) =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Không đọc được ảnh sản phẩm."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Tệp không phải ảnh hợp lệ."));
+      img.onload = () => {
+        const ratio = Math.min(maxWidth / img.width, maxHeight / img.height, 1);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * ratio));
+        canvas.height = Math.max(1, Math.round(img.height * ratio));
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+        let q = quality;
+        let dataUrl = canvas.toDataURL("image/jpeg", q);
+        while (dataUrl.length > 380_000 && q > 0.35) {
+          q -= 0.1;
+          dataUrl = canvas.toDataURL("image/jpeg", q);
+        }
+        resolve(dataUrl);
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
 function buildStationDefaults(lesson, stationNum) {
   if (stationNum === 1) {
     return {
@@ -92,11 +120,15 @@ export default function MemberDashboard({ roomCode }) {
 
   // Điều hướng trắc nghiệm độc lập cho từng nhóm
   const [localQIdx, setLocalQIdx] = useState(0);
-  const [draftAnswers, setDraftAnswers] = useState({}); // { [qIndex]: "A" }
+  const [draftAnswers, setDraftAnswers] = useState({});
   const [startedAtMs, setStartedAtMs] = useState(null);
   const [submittedSnapshot, setSubmittedSnapshot] = useState(null);
 
   const [phtSummary, setPhtSummary] = useState("");
+  const [phtImageData, setPhtImageData] = useState("");
+  const [phtImageName, setPhtImageName] = useState("");
+  const [isUploadingPht, setIsUploadingPht] = useState(false);
+
   const [ideaS4, setIdeaS4] = useState("");
   const [targetTeamKey, setTargetTeamKey] = useState("t2");
   const [points, setPoints] = useState(1);
@@ -164,7 +196,6 @@ export default function MemberDashboard({ roomCode }) {
   const safeMcqPos = Math.min(Math.max(0, localQIdx), Math.max(0, mcqQuestions.length - 1));
   const currentMcq = mcqQuestions[safeMcqPos] || null;
 
-  // Khi đổi phòng / trạm / nhóm: đồng bộ lại trạng thái bài nộp nếu nhóm đã nộp cho trạm này
   useEffect(() => {
     const sub = room?.teams?.[myTeamKey]?.submissions?.[stationKey];
     if (sub && sub.gradeKey === gradeKey) {
@@ -186,7 +217,14 @@ export default function MemberDashboard({ roomCode }) {
     room?.teams?.[myTeamKey]?.submissions?.[stationKey]?.submittedAt,
   ]);
 
-  // Khi nhóm đăng nhập xong, nếu targetTeamKey đang trùng nhóm mình thì đổi sang nhóm khác
+  useEffect(() => {
+    const teamData = room?.teams?.[myTeamKey];
+    if (teamData?.phtImageUrl && !phtImageData) {
+      setPhtImageData(teamData.phtImageUrl);
+      setPhtImageName(teamData.phtImageName || "Ảnh sản phẩm đã gửi");
+    }
+  }, [room?.teams?.[myTeamKey]?.phtImageUrl, room?.teams?.[myTeamKey]?.phtImageName, myTeamKey, phtImageData]);
+
   useEffect(() => {
     if (targetTeamKey === myTeamKey) {
       const fallback = TEAM_KEYS.find((t) => t.key !== myTeamKey)?.key || "t2";
@@ -194,7 +232,6 @@ export default function MemberDashboard({ roomCode }) {
     }
   }, [myTeamKey, targetTeamKey]);
 
-  // Ghi nhận thời điểm bắt đầu làm bài khi đồng hồ chạy hoặc HS chọn đáp án đầu tiên
   useEffect(() => {
     if (isTeamAuthenticated && activeTimer?.running && !startedAtMs && !submittedSnapshot) {
       setStartedAtMs(Number(activeTimer.updatedAt) || Date.now());
@@ -292,12 +329,33 @@ export default function MemberDashboard({ roomCode }) {
     );
   };
 
-  const submitPht = () => {
-    update(ref(db, `rooms/${roomCode}/teams/${myTeamKey}`), {
+  const handlePhtFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingPht(true);
+    try {
+      const compressed = await compressPhtImage(file);
+      setPhtImageData(compressed);
+      setPhtImageName(file.name || "san-pham-pht.jpg");
+      setNotice("Đã chọn ảnh sản phẩm PHT. Nhớ bấm Gửi trạng thái & sản phẩm PHT.");
+    } catch (err) {
+      setNotice(err?.message || "Không xử lý được ảnh PHT.");
+    } finally {
+      setIsUploadingPht(false);
+      e.target.value = "";
+    }
+  };
+
+  const submitPht = async () => {
+    const summaryText = phtSummary.trim() || (phtImageData ? "Đã gửi ảnh sản phẩm PHT" : "Đã hoàn thành phiếu giấy");
+    await update(ref(db, `rooms/${roomCode}/teams/${myTeamKey}`), {
       phtStatus: "Đã nộp",
-      phtSummary: phtSummary.trim() || "Đã hoàn thành phiếu giấy",
+      phtSummary: summaryText,
+      phtImageUrl: phtImageData || "",
+      phtImageName: phtImageName || "",
+      phtUpdatedAt: Date.now(),
     });
-    setNotice("Đã gửi trạng thái PHT cho giáo viên.");
+    setNotice("Đã gửi sản phẩm PHT lên màn hình giáo viên.");
   };
 
   const submitIdeaS4 = () => {
@@ -332,22 +390,10 @@ export default function MemberDashboard({ roomCode }) {
 
   const answeredTotal = mcqQuestions.filter((q) => Boolean(draftAnswers[String(q._idx)])).length;
   const STATION_THEMES = {
-    1: {
-      background: "linear-gradient(135deg, #0f766e, #0e7490)",
-      cardBg: "rgba(255, 255, 255, 0.96)",
-    },
-    2: {
-      background: "linear-gradient(135deg, #b45309, #d97706)",
-      cardBg: "rgba(255, 255, 255, 0.96)",
-    },
-    3: {
-      background: "linear-gradient(135deg, #0369a1, #1d4ed8)",
-      cardBg: "rgba(255, 255, 255, 0.96)",
-    },
-    4: {
-      background: "linear-gradient(135deg, #4f46e5, #6d28d9)",
-      cardBg: "rgba(255, 255, 255, 0.96)",
-    },
+    1: { background: "linear-gradient(135deg, #0f766e, #0e7490)", cardBg: "rgba(255, 255, 255, 0.96)" },
+    2: { background: "linear-gradient(135deg, #b45309, #d97706)", cardBg: "rgba(255, 255, 255, 0.96)" },
+    3: { background: "linear-gradient(135deg, #0369a1, #1d4ed8)", cardBg: "rgba(255, 255, 255, 0.96)" },
+    4: { background: "linear-gradient(135deg, #4f46e5, #6d28d9)", cardBg: "rgba(255, 255, 255, 0.96)" },
   };
   const stationTheme = STATION_THEMES[stationNum] || STATION_THEMES[1];
 
@@ -546,7 +592,6 @@ export default function MemberDashboard({ roomCode }) {
           </button>
         </div>
 
-        {/* Khối trắc nghiệm: tự chuyển Câu trước / Câu sau + Nộp bài tính thời gian */}
         {mcqQuestions.length > 0 && currentMcq ? (
           <div
             style={{
@@ -706,7 +751,6 @@ export default function MemberDashboard({ roomCode }) {
           </div>
         )}
 
-        {/* Video học liệu đã gắn ở trạm */}
         {mediaList.length > 0 && (
           <div style={{ marginBottom: 14, display: "flex", flexDirection: "column", gap: 10 }}>
             {mediaList.map((m) => (
@@ -738,9 +782,10 @@ export default function MemberDashboard({ roomCode }) {
               borderRadius: 10,
               padding: 12,
               marginBottom: 14,
+              background: "#ffffff",
             }}
           >
-            <strong>Nộp tóm tắt Phiếu học tập (Trạm 2):</strong>
+            <strong>Nộp sản phẩm Phiếu học tập (Trạm 2):</strong>
             <textarea
               rows={3}
               value={phtSummary}
@@ -748,8 +793,105 @@ export default function MemberDashboard({ roomCode }) {
               placeholder="Tóm tắt ngắn gọn kết quả nhóm..."
               style={{ width: "100%", padding: 8, marginTop: 8, boxSizing: "border-box" }}
             />
-            <button onClick={submitPht} style={{ marginTop: 8, padding: "10px 14px", width: "100%" }}>
-              Gửi trạng thái PHT
+
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+              <label
+                style={{
+                  flex: 1,
+                  minWidth: 150,
+                  textAlign: "center",
+                  padding: "10px 12px",
+                  borderRadius: 8,
+                  background: "#0f766e",
+                  color: "#ffffff",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  fontSize: 13,
+                }}
+              >
+                Chụp ảnh trực tiếp
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handlePhtFileChange}
+                  style={{ display: "none" }}
+                />
+              </label>
+
+              <label
+                style={{
+                  flex: 1,
+                  minWidth: 150,
+                  textAlign: "center",
+                  padding: "10px 12px",
+                  borderRadius: 8,
+                  background: "#e2e8f0",
+                  color: "#0f172a",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                  fontSize: 13,
+                }}
+              >
+                Tải ảnh từ máy
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhtFileChange}
+                  style={{ display: "none" }}
+                />
+              </label>
+            </div>
+
+            {isUploadingPht && (
+              <div style={{ fontSize: 12, color: "#0369a1", marginTop: 6 }}>Đang nén ảnh...</div>
+            )}
+
+            {phtImageData && (
+              <div style={{ marginTop: 10 }}>
+                <img
+                  src={phtImageData}
+                  alt="Xem trước sản phẩm PHT"
+                  style={{
+                    width: "100%",
+                    maxHeight: 240,
+                    objectFit: "contain",
+                    borderRadius: 8,
+                    border: "1px solid #cbd5e1",
+                  }}
+                />
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
+                  <span style={{ fontSize: 12, color: "#475569" }}>{phtImageName}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhtImageData("");
+                      setPhtImageName("");
+                    }}
+                    style={{ color: "#b91c1c", fontSize: 12 }}
+                  >
+                    Xóa ảnh
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={submitPht}
+              style={{
+                marginTop: 10,
+                padding: "10px 14px",
+                width: "100%",
+                fontWeight: 700,
+                background: "#0369a1",
+                color: "#ffffff",
+                border: "none",
+                borderRadius: 8,
+                cursor: "pointer",
+              }}
+            >
+              Gửi trạng thái & sản phẩm PHT
             </button>
           </div>
         )}

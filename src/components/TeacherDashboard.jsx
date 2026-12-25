@@ -159,7 +159,6 @@ const compressImageToDataUrl = (file, { maxWidth = 1280, maxHeight = 720, qualit
 
         let currentQuality = quality;
         let dataUrl = canvas.toDataURL("image/jpeg", currentQuality);
-
         while (dataUrl.length > 450_000 && currentQuality > 0.35) {
           currentQuality -= 0.1;
           dataUrl = canvas.toDataURL("image/jpeg", currentQuality);
@@ -177,6 +176,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
 
   const [activeTab, setActiveTab] = useState("present"); // "present" | "admin"
   const [previewStation, setPreviewStation] = useState(1);
+  const [selectedTeamS2, setSelectedTeamS2] = useState("");
 
   const [room, setRoom] = useState(null);
   const [qrUrl, setQrUrl] = useState("");
@@ -192,7 +192,6 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
   const [errMsg, setErrMsg] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
 
-  // Trạng thái sửa / thêm câu hỏi & video tại trạm hiện tại
   const [isEditing, setIsEditing] = useState(false);
   const [draftPrompt, setDraftPrompt] = useState("");
   const [draftOptions, setDraftOptions] = useState(["A. ", "B. ", "C. ", "D. "]);
@@ -236,9 +235,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
         }
         if (!val.stationTimers) {
           const fallback = createDefaultTimers();
-          if (val.timer) {
-            fallback[`s${Number(val.station || 1)}`] = val.timer;
-          }
+          if (val.timer) fallback[`s${Number(val.station || 1)}`] = val.timer;
           update(ref(db, `rooms/${roomCode}`), { stationTimers: fallback }).catch(() => {});
         }
       } else {
@@ -251,6 +248,8 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
             answerS3: "",
             phtStatus: "Chưa nộp",
             phtSummary: "",
+            phtImageUrl: "",
+            phtImageName: "",
             ideaS4: "",
           };
         });
@@ -279,9 +278,8 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
         const t = stationTimers[key];
         const rem = computeRemaining(t);
         nextDisplay[key] = rem;
-        if (rem > 0) {
-          alarmPlayedRef.current[key] = false;
-        } else if (t?.running && !alarmPlayedRef.current[key]) {
+        if (rem > 0) alarmPlayedRef.current[key] = false;
+        else if (t?.running && !alarmPlayedRef.current[key]) {
           alarmPlayedRef.current[key] = true;
           if (soundEnabled) playAlarmBeep();
         }
@@ -350,6 +348,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
     setShowAddQuestion(false);
     setShowAddVideo(false);
     setPreviewStation(station);
+    if (station !== 2) setSelectedTeamS2("");
     safeUpdate(`rooms/${roomCode}`, { station, pickedTeam: "" });
   };
 
@@ -358,6 +357,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
     setIsEditing(false);
     setShowAddQuestion(false);
     setShowAddVideo(false);
+    if (st !== 2) setSelectedTeamS2("");
   };
 
   const syncPreviewToStudents = () => {
@@ -417,9 +417,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
 
   const updateCurrentQuestionFontSize = async (nextFontSize) => {
     const size = Number(nextFontSize) || DEFAULT_QUESTION_FONT_SIZE;
-    const updatedQuestions = questions.map((q, i) =>
-      i === qIdx ? { ...q, fontSize: size } : q
-    );
+    const updatedQuestions = questions.map((q, i) => (i === qIdx ? { ...q, fontSize: size } : q));
     await safeUpdate(`rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`, {
       questions: updatedQuestions,
       media: mediaList,
@@ -493,17 +491,14 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
   const handleQuestionImageUpload = async (e, index) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
     try {
       const imageDataUrl = await compressImageToDataUrl(file);
       const nextQuestions = questions.map((q, idx) =>
         idx === index ? { ...q, imageUrl: imageDataUrl } : q
       );
-
       await safeUpdate(`rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`, {
         questions: nextQuestions,
       });
-
       setShowAddImage(false);
       e.target.value = "";
     } catch (err) {
@@ -518,7 +513,6 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
         const { imageUrl, ...rest } = q;
         return rest;
       });
-
       await safeUpdate(`rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`, {
         questions: nextQuestions,
         media: mediaList,
@@ -609,11 +603,8 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
 
   const toggleFullscreen = async () => {
     try {
-      if (!document.fullscreenElement) {
-        await containerRef.current?.requestFullscreen();
-      } else {
-        await document.exitFullscreen();
-      }
+      if (!document.fullscreenElement) await containerRef.current?.requestFullscreen();
+      else await document.exitFullscreen();
     } catch {
       setErrMsg("Trình duyệt không hỗ trợ chế độ toàn màn hình trên khung này.");
     }
@@ -648,19 +639,16 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
     }
 
     const updates = {};
-    if (ranked[0]) {
-      updates[`rooms/${roomCode}/teams/${ranked[0].key}/score`] = ranked[0].score + 2;
-    }
-    if (ranked[1]) {
-      updates[`rooms/${roomCode}/teams/${ranked[1].key}/score`] = ranked[1].score + 1;
-    }
+    if (ranked[0]) updates[`rooms/${roomCode}/teams/${ranked[0].key}/score`] = ranked[0].score + 2;
+    if (ranked[1]) updates[`rooms/${roomCode}/teams/${ranked[1].key}/score`] = ranked[1].score + 1;
 
     update(ref(db), updates)
       .then(() => {
-        const msg = ranked[1]
-          ? `Đã cộng +2 cho ${ranked[0].name} (#1) và +1 cho ${ranked[1].name} (#2).`
-          : `Đã cộng +2 cho ${ranked[0].name} (#1).`;
-        setStatusMsg(msg);
+        setStatusMsg(
+          ranked[1]
+            ? `Đã cộng +2 cho ${ranked[0].name} (#1) và +1 cho ${ranked[1].name} (#2).`
+            : `Đã cộng +2 cho ${ranked[0].name} (#1).`
+        );
       })
       .catch((err) => setErrMsg(err.message));
   };
@@ -677,15 +665,16 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
       updates[`rooms/${roomCode}/teams/${key}/answerS3`] = "";
       updates[`rooms/${roomCode}/teams/${key}/phtStatus`] = "Chưa nộp";
       updates[`rooms/${roomCode}/teams/${key}/phtSummary`] = "";
+      updates[`rooms/${roomCode}/teams/${key}/phtImageUrl`] = "";
+      updates[`rooms/${roomCode}/teams/${key}/phtImageName`] = "";
       updates[`rooms/${roomCode}/teams/${key}/ideaS4`] = "";
       updates[`rooms/${roomCode}/teams/${key}/submissions`] = null;
-      if (resetScores) {
-        updates[`rooms/${roomCode}/teams/${key}/score`] = 0;
-      }
+      if (resetScores) updates[`rooms/${roomCode}/teams/${key}/score`] = 0;
     });
 
     update(ref(db), updates)
       .then(() => {
+        setSelectedTeamS2("");
         setStatusMsg(
           resetScores
             ? "Đã xóa nội dung hoạt động và đưa điểm 4 nhóm về 0."
@@ -726,6 +715,8 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
 
   const pendingPeerReviews = Object.entries(peerReviews).filter(([, r]) => r.status === "pending");
   const optionFontSize = Math.max(20, Math.round(currentFontSize * 0.8));
+  const isStation2Present = activeTab === "present" && previewStation === 2;
+  const activeTeamS2 = selectedTeamS2 && teams[selectedTeamS2] ? teams[selectedTeamS2] : null;
 
   return (
     <div
@@ -742,7 +733,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
         boxSizing: "border-box",
       }}
     >
-      {/* Thanh tiêu đề + 2 thẻ Trình chiếu / Quản trị */}
+      {/* Thanh tiêu đề + Đồng hồ Trạm 2 (khi trình chiếu Trạm 2) + 2 thẻ Trình chiếu / Quản trị */}
       <div
         style={{
           display: "flex",
@@ -765,6 +756,34 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
         </div>
 
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          {isStation2Present && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "4px 10px",
+                borderRadius: 10,
+                background: "#ecfdf5",
+                border: "1px solid #10b981",
+              }}
+            >
+              <span style={{ fontSize: 12, fontWeight: 700, color: "#047857" }}>T2:</span>
+              <strong
+                style={{
+                  fontSize: 24,
+                  fontVariantNumeric: "tabular-nums",
+                  color: displaySec <= 10 && currentTimerObj?.running ? "#dc2626" : "#0f766e",
+                }}
+              >
+                {formatMMSS(displaySec)}
+              </strong>
+              <button type="button" onClick={startStationTimer}>Chạy</button>
+              <button type="button" onClick={stopStationTimer}>Dừng</button>
+              <button type="button" onClick={restartStationTimer}>Đặt lại</button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => setActiveTab("present")}
@@ -805,29 +824,12 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
       </div>
 
       {errMsg && (
-        <div
-          style={{
-            marginTop: 10,
-            padding: "8px 12px",
-            borderRadius: 8,
-            background: "#fee2e2",
-            color: "#991b1b",
-          }}
-        >
+        <div style={{ marginTop: 10, padding: "8px 12px", borderRadius: 8, background: "#fee2e2", color: "#991b1b" }}>
           Lỗi đồng bộ Firebase: {errMsg}
         </div>
       )}
       {statusMsg && (
-        <div
-          style={{
-            marginTop: 10,
-            padding: "6px 12px",
-            borderRadius: 8,
-            background: "#ecfdf5",
-            color: "#065f46",
-            fontSize: 13,
-          }}
-        >
+        <div style={{ marginTop: 10, padding: "6px 12px", borderRadius: 8, background: "#ecfdf5", color: "#065f46", fontSize: 13 }}>
           {statusMsg}
         </div>
       )}
@@ -838,12 +840,12 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "132px 1fr",
+              gridTemplateColumns: isStation2Present ? "190px 1fr" : "132px 1fr",
               gap: 12,
               alignItems: "stretch",
             }}
           >
-            {/* Cột trái: 4 nút Trạm */}
+            {/* Cột trái: 4 nút Trạm (+ Nhóm 1–4 xếp dọc dưới Trạm 4 ở Trạm 2) */}
             <div
               style={{
                 display: "flex",
@@ -865,19 +867,19 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     type="button"
                     onClick={() => handleSelectPresentStation(st)}
                     style={{
-                      padding: "14px 10px",
+                      padding: isStation2Present ? "10px 10px" : "14px 10px",
                       borderRadius: 10,
                       border: isSynced ? "2px solid #0f766e" : "1px solid #cbd5e1",
                       background: isSelected ? "#0f766e" : "#f1f5f9",
                       color: isSelected ? "#ffffff" : "#0f172a",
                       fontWeight: 700,
-                      fontSize: 16,
+                      fontSize: 15,
                       cursor: "pointer",
                       textAlign: "left",
                     }}
                   >
                     <div>Trạm {st}</div>
-                    <div style={{ fontSize: 13, opacity: 0.9, marginTop: 2 }}>
+                    <div style={{ fontSize: 12, opacity: 0.9, marginTop: 2 }}>
                       {formatMMSS(displayByStation[key] ?? 0)}
                       {stationTimers[key]?.running ? " ▶" : ""}
                       {isSynced ? " · HS" : ""}
@@ -885,6 +887,43 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                   </button>
                 );
               })}
+
+              {isStation2Present && (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}>
+                  {Object.entries(teams).map(([key, t]) => {
+                    const isViewing = selectedTeamS2 === key;
+                    return (
+                      <div
+                        key={key}
+                        onClick={() => setSelectedTeamS2(key)}
+                        style={{
+                          padding: "8px 10px",
+                          borderRadius: 10,
+                          border: isViewing ? "2px solid #0369a1" : "1px solid #cbd5e1",
+                          background: isViewing ? "#e0f2fe" : "#f8fafc",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                          <strong style={{ fontSize: 14 }}>{t.name}</strong>
+                          <span style={{ fontSize: 16, fontWeight: 800, color: "#0f766e" }}>{t.score} đ</span>
+                        </div>
+                        <div style={{ fontSize: 11, color: "#475569", marginTop: 2 }}>
+                          {t.phtImageUrl ? "Có ảnh PHT" : t.phtStatus || "Chưa nộp"}
+                        </div>
+                        <div
+                          style={{ display: "flex", gap: 4, marginTop: 6 }}
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button type="button" onClick={() => adjustScore(key, 1)}>+1</button>
+                          <button type="button" onClick={() => adjustScore(key, 2)}>+2</button>
+                          <button type="button" onClick={() => adjustScore(key, -1)}>-1</button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
               <button
                 type="button"
@@ -905,258 +944,335 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               </button>
             </div>
 
-            {/* Khung chính bên phải: Nội dung trạm đang chọn */}
+            {/* Khung chính bên phải: Nội dung trạm hoặc sản phẩm PHT nhóm được chọn */}
             <div
               style={{
                 border: "1px solid #cbd5e1",
                 borderRadius: 12,
                 padding: 24,
-                minHeight: 420,
+                minHeight: isStation2Present ? "calc(100vh - 130px)" : 420,
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
+                boxSizing: "border-box",
                 ...presentBgStyle,
               }}
             >
-              <div>
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 8,
-                    marginBottom: 14,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <span style={{ fontSize: 15, fontWeight: 700, opacity: 0.92 }}>
-                    TRẠM {previewStation} · Câu {qIdx + 1}/{questions.length}
-                  </span>
-                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                    <select
-                      value={currentFontSize}
-                      onChange={(e) => updateCurrentQuestionFontSize(e.target.value)}
-                      title="Chọn cỡ chữ cho câu hỏi hiện tại"
-                      style={{
-                        padding: "4px 8px",
-                        borderRadius: 6,
-                        border: "1px solid #cbd5e1",
-                        background: "#ffffff",
-                        color: "#0f172a",
-                        fontSize: 13,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {FONT_SIZE_PRESETS.map((p) => (
-                        <option key={p.value} value={p.value}>
-                          {p.label}
-                        </option>
-                      ))}
-                    </select>
-                    {questions.length > 1 && (
-                      <>
-                        <button type="button" onClick={() => switchQuestion(-1)} disabled={qIdx === 0}>
-                          ← Câu trước
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => switchQuestion(1)}
-                          disabled={qIdx >= questions.length - 1}
-                        >
-                          Câu sau →
-                        </button>
-                      </>
-                    )}
-                    <button type="button" onClick={pickRandomTeam}>
-                      Bốc thăm
-                    </button>
-                  </div>
-                </div>
-
-                <div
-                  style={{
-                    fontSize: currentFontSize,
-                    fontWeight: 700,
-                    lineHeight: 1.35,
-                  }}
-                >
-                  {currentQ.prompt}
-                </div>
-
-                {currentQ?.imageUrl && (
-                  <div style={{ marginTop: 14 }}>
-                    <img
-                      src={currentQ.imageUrl}
-                      alt={`Ảnh Trạm ${previewStation}`}
-                      style={{
-                        maxWidth: "100%",
-                        maxHeight: currentFontSize >= 36 ? 260 : 340,
-                        objectFit: "contain",
-                        borderRadius: 10,
-                        background: "rgba(255,255,255,0.92)",
-                        padding: 6,
-                      }}
-                    />
-                  </div>
-                )}
-
-                {currentQ.type === "mcq" && Array.isArray(currentQ.options) && (
-                  <ul
+              {isStation2Present && activeTeamS2 ? (
+                <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+                  <div
                     style={{
-                      paddingLeft: 28,
-                      margin: "14px 0 0",
-                      fontSize: optionFontSize,
-                      lineHeight: 1.5,
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 10,
+                      marginBottom: 14,
+                      flexWrap: "wrap",
                     }}
                   >
-                    {currentQ.options.map((o, i) => (
-                      <li key={i}>{o}</li>
-                    ))}
-                  </ul>
-                )}
-
-                {mediaList.length > 0 && (
-                  <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-                    {mediaList.map((m) => (
-                      <div
-                        key={m.id}
+                    <div style={{ fontSize: 24, fontWeight: 800 }}>
+                      Sản phẩm PHT – {activeTeamS2.name} ({activeTeamS2.score} đ)
+                    </div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      {Object.entries(teams).map(([k, tm]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setSelectedTeamS2(k)}
+                          style={{
+                            padding: "6px 10px",
+                            fontWeight: selectedTeamS2 === k ? 700 : 500,
+                          }}
+                        >
+                          {tm.name}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTeamS2("")}
                         style={{
-                          background: "rgba(255,255,255,0.95)",
-                          color: "#0f172a",
-                          borderRadius: 10,
-                          padding: 10,
+                          padding: "6px 14px",
+                          background: "#dc2626",
+                          color: "#ffffff",
+                          border: "none",
+                          borderRadius: 6,
+                          fontWeight: 700,
+                          cursor: "pointer",
                         }}
                       >
-                        <div style={{ fontWeight: 700, marginBottom: 6 }}>Video: {m.title}</div>
-                        {m.kind === "youtube" && m.embedUrl ? (
-                          <iframe
-                            src={m.embedUrl}
-                            title={m.title}
-                            style={{ width: "100%", height: 300, border: 0, borderRadius: 8 }}
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                            allowFullScreen
-                          />
-                        ) : (
-                          <video
-                            src={m.url}
-                            controls
-                            style={{ width: "100%", maxHeight: 300, borderRadius: 8 }}
-                          />
-                        )}
-                      </div>
-                    ))}
+                        Đóng
+                      </button>
+                    </div>
                   </div>
-                )}
-              </div>
 
-              {room?.pickedTeam && (
-                <div
-                  style={{
-                    marginTop: 16,
-                    padding: "8px 14px",
-                    borderRadius: 8,
-                    background: "#fef3c7",
-                    color: "#92400e",
-                    fontWeight: 700,
-                    fontSize: 18,
-                    alignSelf: "flex-start",
-                  }}
-                >
-                  Đang báo cáo: {room.pickedTeam}
+                  <div
+                    style={{
+                      padding: 14,
+                      borderRadius: 10,
+                      background: "rgba(255,255,255,0.95)",
+                      color: "#0f172a",
+                      fontSize: 20,
+                      marginBottom: 14,
+                    }}
+                  >
+                    <strong>Tóm tắt:</strong> {activeTeamS2.phtSummary || "Chưa có tóm tắt"}
+                  </div>
+
+                  <div
+                    style={{
+                      flex: 1,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      background: "rgba(255,255,255,0.95)",
+                      borderRadius: 12,
+                      padding: 12,
+                    }}
+                  >
+                    {activeTeamS2.phtImageUrl ? (
+                      <img
+                        src={activeTeamS2.phtImageUrl}
+                        alt={`Sản phẩm PHT ${activeTeamS2.name}`}
+                        style={{
+                          maxWidth: "100%",
+                          maxHeight: "calc(100vh - 290px)",
+                          objectFit: "contain",
+                          borderRadius: 8,
+                        }}
+                      />
+                    ) : (
+                      <div style={{ color: "#475569", fontSize: 20 }}>
+                        Nhóm chưa tải ảnh sản phẩm PHT.
+                      </div>
+                    )}
+                  </div>
                 </div>
+              ) : (
+                <>
+                  <div>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 8,
+                        marginBottom: 14,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span style={{ fontSize: 15, fontWeight: 700, opacity: 0.92 }}>
+                        TRẠM {previewStation} · Câu {qIdx + 1}/{questions.length}
+                      </span>
+                      <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                        <select
+                          value={currentFontSize}
+                          onChange={(e) => updateCurrentQuestionFontSize(e.target.value)}
+                          title="Chọn cỡ chữ cho câu hỏi hiện tại"
+                          style={{
+                            padding: "4px 8px",
+                            borderRadius: 6,
+                            border: "1px solid #cbd5e1",
+                            background: "#ffffff",
+                            color: "#0f172a",
+                            fontSize: 13,
+                            fontWeight: 600,
+                          }}
+                        >
+                          {FONT_SIZE_PRESETS.map((p) => (
+                            <option key={p.value} value={p.value}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </select>
+                        {questions.length > 1 && (
+                          <>
+                            <button type="button" onClick={() => switchQuestion(-1)} disabled={qIdx === 0}>
+                              ← Câu trước
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => switchQuestion(1)}
+                              disabled={qIdx >= questions.length - 1}
+                            >
+                              Câu sau →
+                            </button>
+                          </>
+                        )}
+                        <button type="button" onClick={pickRandomTeam}>
+                          Bốc thăm
+                        </button>
+                      </div>
+                    </div>
+
+                    <div style={{ fontSize: currentFontSize, fontWeight: 700, lineHeight: 1.35 }}>
+                      {currentQ.prompt}
+                    </div>
+
+                    {currentQ?.imageUrl && (
+                      <div style={{ marginTop: 14 }}>
+                        <img
+                          src={currentQ.imageUrl}
+                          alt={`Ảnh Trạm ${previewStation}`}
+                          style={{
+                            maxWidth: "100%",
+                            maxHeight: currentFontSize >= 36 ? 260 : 340,
+                            objectFit: "contain",
+                            borderRadius: 10,
+                            background: "rgba(255,255,255,0.92)",
+                            padding: 6,
+                          }}
+                        />
+                      </div>
+                    )}
+
+                    {currentQ.type === "mcq" && Array.isArray(currentQ.options) && (
+                      <ul
+                        style={{
+                          paddingLeft: 28,
+                          margin: "14px 0 0",
+                          fontSize: optionFontSize,
+                          lineHeight: 1.5,
+                        }}
+                      >
+                        {currentQ.options.map((o, i) => (
+                          <li key={i}>{o}</li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {mediaList.length > 0 && (
+                      <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+                        {mediaList.map((m) => (
+                          <div
+                            key={m.id}
+                            style={{
+                              background: "rgba(255,255,255,0.95)",
+                              color: "#0f172a",
+                              borderRadius: 10,
+                              padding: 10,
+                            }}
+                          >
+                            <div style={{ fontWeight: 700, marginBottom: 6 }}>Video: {m.title}</div>
+                            {m.kind === "youtube" && m.embedUrl ? (
+                              <iframe
+                                src={m.embedUrl}
+                                title={m.title}
+                                style={{ width: "100%", height: 300, border: 0, borderRadius: 8 }}
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                allowFullScreen
+                              />
+                            ) : (
+                              <video
+                                src={m.url}
+                                controls
+                                style={{ width: "100%", maxHeight: 300, borderRadius: 8 }}
+                              />
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {room?.pickedTeam && (
+                    <div
+                      style={{
+                        marginTop: 16,
+                        padding: "8px 14px",
+                        borderRadius: 8,
+                        background: "#fef3c7",
+                        color: "#92400e",
+                        fontWeight: 700,
+                        fontSize: 18,
+                        alignSelf: "flex-start",
+                      }}
+                    >
+                      Đang báo cáo: {room.pickedTeam}
+                    </div>
+                  )}
+                </>
               )}
             </div>
           </div>
 
-          {/* Thanh ngang phía dưới: Thời gian + 4 nhóm */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "230px repeat(4, 1fr)",
-              gap: 10,
-              background: "#ffffff",
-              padding: 12,
-              borderRadius: 12,
-              border: "1px solid #cbd5e1",
-            }}
-          >
+          {/* Thanh ngang phía dưới cho Trạm 1, 3, 4 */}
+          {!isStation2Present && (
             <div
               style={{
-                border: "1px solid #cbd5e1",
-                borderRadius: 10,
+                display: "grid",
+                gridTemplateColumns: "230px repeat(4, 1fr)",
+                gap: 10,
+                background: "#ffffff",
                 padding: 12,
-                background: "#f8fafc",
-                display: "flex",
-                flexDirection: "column",
-                justifyContent: "space-between",
+                borderRadius: 12,
+                border: "1px solid #cbd5e1",
               }}
             >
-              <div style={{ fontSize: 13, fontWeight: 700, color: "#475569" }}>
-                Thời gian · Trạm {previewStation}
-              </div>
               <div
-                style={{
-                  fontSize: 40,
-                  fontWeight: 800,
-                  fontVariantNumeric: "tabular-nums",
-                  color: displaySec <= 10 && currentTimerObj?.running ? "#dc2626" : "#0f766e",
-                }}
-              >
-                {formatMMSS(displaySec)}
-              </div>
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                <button type="button" onClick={startStationTimer}>
-                  Chạy
-                </button>
-                <button type="button" onClick={stopStationTimer}>
-                  Dừng
-                </button>
-                <button type="button" onClick={restartStationTimer}>
-                  Đặt lại
-                </button>
-              </div>
-            </div>
-
-            {Object.entries(teams).map(([key, t]) => (
-              <div
-                key={key}
                 style={{
                   border: "1px solid #cbd5e1",
                   borderRadius: 10,
                   padding: 12,
-                  background: "#ffffff",
+                  background: "#f8fafc",
                   display: "flex",
                   flexDirection: "column",
                   justifyContent: "space-between",
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <strong style={{ fontSize: 17 }}>{t.name}</strong>
-                  <span style={{ fontSize: 26, fontWeight: 800, color: "#0f766e" }}>{t.score} đ</span>
+                <div style={{ fontSize: 13, fontWeight: 700, color: "#475569" }}>
+                  Thời gian · Trạm {previewStation}
                 </div>
-                <div style={{ fontSize: 14, color: "#475569", marginTop: 6 }}>
-                  {previewStation === 1 && `Đáp án: ${t.answerS1 || "-"}`}
-                  {previewStation === 2 && `PHT: ${t.phtStatus || "Chưa nộp"}`}
-                  {previewStation === 3 && `Đáp án: ${t.answerS3 || "-"}`}
-                  {previewStation === 4 && `Ý tưởng: ${t.ideaS4 ? "Đã gửi" : "-"}`}
+                <div
+                  style={{
+                    fontSize: 40,
+                    fontWeight: 800,
+                    fontVariantNumeric: "tabular-nums",
+                    color: displaySec <= 10 && currentTimerObj?.running ? "#dc2626" : "#0f766e",
+                  }}
+                >
+                  {formatMMSS(displaySec)}
                 </div>
-                <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
-                  <button type="button" onClick={() => adjustScore(key, 1)}>
-                    +1
-                  </button>
-                  <button type="button" onClick={() => adjustScore(key, 2)}>
-                    +2
-                  </button>
-                  <button type="button" onClick={() => adjustScore(key, -1)}>
-                    -1
-                  </button>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <button type="button" onClick={startStationTimer}>Chạy</button>
+                  <button type="button" onClick={stopStationTimer}>Dừng</button>
+                  <button type="button" onClick={restartStationTimer}>Đặt lại</button>
                 </div>
               </div>
-            ))}
-          </div>
+
+              {Object.entries(teams).map(([key, t]) => (
+                <div
+                  key={key}
+                  style={{
+                    border: "1px solid #cbd5e1",
+                    borderRadius: 10,
+                    padding: 12,
+                    background: "#ffffff",
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <strong style={{ fontSize: 17 }}>{t.name}</strong>
+                    <span style={{ fontSize: 26, fontWeight: 800, color: "#0f766e" }}>{t.score} đ</span>
+                  </div>
+                  <div style={{ fontSize: 14, color: "#475569", marginTop: 6 }}>
+                    {previewStation === 1 && `Đáp án: ${t.answerS1 || "-"}`}
+                    {previewStation === 3 && `Đáp án: ${t.answerS3 || "-"}`}
+                    {previewStation === 4 && `Ý tưởng: ${t.ideaS4 ? "Đã gửi" : "-"}`}
+                  </div>
+                  <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+                    <button type="button" onClick={() => adjustScore(key, 1)}>+1</button>
+                    <button type="button" onClick={() => adjustScore(key, 2)}>+2</button>
+                    <button type="button" onClick={() => adjustScore(key, -1)}>-1</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Duyệt chấm chéo chỉ nổi bật ở Trạm 2 */}
-          {previewStation === 2 && pendingPeerReviews.length > 0 && (
+          {isStation2Present && pendingPeerReviews.length > 0 && (
             <div
               style={{
                 background: "#ffffff",
@@ -1223,14 +1339,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 200px", gap: 16 }}>
-            <div
-              style={{
-                border: "1px solid #cbd5e1",
-                borderRadius: 10,
-                padding: 16,
-                background: "#ffffff",
-              }}
-            >
+            <div style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 16, background: "#ffffff" }}>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
                 {[1, 2, 3, 4].map((st) => {
                   const key = `s${st}`;
@@ -1254,16 +1363,11 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     </button>
                   );
                 })}
-                <button
-                  type="button"
-                  onClick={pickRandomTeam}
-                  style={{ padding: "8px 14px", marginLeft: "auto" }}
-                >
+                <button type="button" onClick={pickRandomTeam} style={{ padding: "8px 14px", marginLeft: "auto" }}>
                   Bốc thăm báo cáo
                 </button>
               </div>
 
-              {/* Thanh thao tác câu hỏi & học liệu */}
               <div
                 style={{
                   display: "flex",
@@ -1277,11 +1381,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                   marginBottom: 12,
                 }}
               >
-                <button
-                  type="button"
-                  onClick={openEditCurrent}
-                  style={{ padding: "6px 10px", fontWeight: 600 }}
-                >
+                <button type="button" onClick={openEditCurrent} style={{ padding: "6px 10px", fontWeight: 600 }}>
                   Sửa câu hỏi
                 </button>
                 <button
@@ -1294,18 +1394,10 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                 >
                   + Thêm câu hỏi
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAddVideo((v) => !v)}
-                  style={{ padding: "6px 10px" }}
-                >
+                <button type="button" onClick={() => setShowAddVideo((v) => !v)} style={{ padding: "6px 10px" }}>
                   + Thêm video
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAddImage((v) => !v)}
-                  style={{ padding: "6px 10px" }}
-                >
+                <button type="button" onClick={() => setShowAddImage((v) => !v)} style={{ padding: "6px 10px" }}>
                   + Ảnh câu hỏi
                 </button>
                 <label
@@ -1320,30 +1412,12 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                   }}
                 >
                   + Nền trạm
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleLessonBgUpload}
-                    style={{ display: "none" }}
-                  />
+                  <input type="file" accept="image/*" onChange={handleLessonBgUpload} style={{ display: "none" }} />
                 </label>
-                <button
-                  type="button"
-                  onClick={handleRemoveLessonBg}
-                  style={{ padding: "6px 10px", color: "#b91c1c" }}
-                >
+                <button type="button" onClick={handleRemoveLessonBg} style={{ padding: "6px 10px", color: "#b91c1c" }}>
                   Xóa nền
                 </button>
-
-                <label
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                    fontSize: 12,
-                    color: "#334155",
-                  }}
-                >
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#334155" }}>
                   <span>Độ mờ nền:</span>
                   <input
                     type="range"
@@ -1364,11 +1438,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     <span style={{ fontSize: 13, fontWeight: 600 }}>
                       Câu {qIdx + 1}/{questions.length}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => switchQuestion(1)}
-                      disabled={qIdx >= questions.length - 1}
-                    >
+                    <button type="button" onClick={() => switchQuestion(1)} disabled={qIdx >= questions.length - 1}>
                       Câu sau
                     </button>
                     <button type="button" onClick={handleDeleteQuestion} style={{ color: "#b91c1c" }}>
@@ -1385,17 +1455,10 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     <img
                       src={currentQ.imageUrl}
                       alt={`Ảnh câu hỏi ${qIdx + 1}`}
-                      style={{
-                        maxWidth: "100%",
-                        maxHeight: 280,
-                        objectFit: "contain",
-                        borderRadius: 8,
-                        border: "1px solid #cbd5e1",
-                      }}
+                      style={{ maxWidth: "100%", maxHeight: 280, objectFit: "contain", borderRadius: 8, border: "1px solid #cbd5e1" }}
                     />
                   </div>
                 )}
-
                 {currentQ.type === "mcq" && Array.isArray(currentQ.options) && (
                   <ul style={{ paddingLeft: 20, margin: "8px 0 0" }}>
                     {currentQ.options.map((o, i) => (
@@ -1415,18 +1478,8 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               </div>
 
               {isEditing && (
-                <div
-                  style={{
-                    marginTop: 12,
-                    padding: 12,
-                    background: "#f8fafc",
-                    border: "1px solid #0f766e",
-                    borderRadius: 8,
-                  }}
-                >
-                  <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                    Sửa nội dung Trạm {syncedStationNum}
-                  </div>
+                <div style={{ marginTop: 12, padding: 12, background: "#f8fafc", border: "1px solid #0f766e", borderRadius: 8 }}>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>Sửa nội dung Trạm {syncedStationNum}</div>
                   <textarea
                     rows={3}
                     value={draftPrompt}
@@ -1434,14 +1487,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     style={{ width: "100%", padding: 8, boxSizing: "border-box" }}
                   />
                   {currentQ.type === "mcq" && (
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "1fr 1fr",
-                        gap: 8,
-                        marginTop: 8,
-                      }}
-                    >
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
                       {draftOptions.map((opt, idx) => (
                         <input
                           key={idx}
@@ -1456,29 +1502,17 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                       ))}
                       <label style={{ fontSize: 13 }}>
                         Đáp án đúng:{" "}
-                        <select
-                          value={draftAnswer}
-                          onChange={(e) => setDraftAnswer(e.target.value)}
-                          style={{ padding: 4 }}
-                        >
+                        <select value={draftAnswer} onChange={(e) => setDraftAnswer(e.target.value)} style={{ padding: 4 }}>
                           {["A", "B", "C", "D"].map((k) => (
-                            <option key={k} value={k}>
-                              {k}
-                            </option>
+                            <option key={k} value={k}>{k}</option>
                           ))}
                         </select>
                       </label>
                       <label style={{ fontSize: 13 }}>
                         Cỡ chữ trình chiếu:{" "}
-                        <select
-                          value={draftFontSize}
-                          onChange={(e) => setDraftFontSize(Number(e.target.value))}
-                          style={{ padding: 4 }}
-                        >
+                        <select value={draftFontSize} onChange={(e) => setDraftFontSize(Number(e.target.value))} style={{ padding: 4 }}>
                           {FONT_SIZE_PRESETS.map((p) => (
-                            <option key={p.value} value={p.value}>
-                              {p.label}
-                            </option>
+                            <option key={p.value} value={p.value}>{p.label}</option>
                           ))}
                         </select>
                       </label>
@@ -1487,61 +1521,31 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                   {currentQ.type !== "mcq" && (
                     <label style={{ display: "block", fontSize: 13, marginTop: 8 }}>
                       Cỡ chữ trình chiếu:{" "}
-                      <select
-                        value={draftFontSize}
-                        onChange={(e) => setDraftFontSize(Number(e.target.value))}
-                        style={{ padding: 4 }}
-                      >
+                      <select value={draftFontSize} onChange={(e) => setDraftFontSize(Number(e.target.value))} style={{ padding: 4 }}>
                         {FONT_SIZE_PRESETS.map((p) => (
-                          <option key={p.value} value={p.value}>
-                            {p.label}
-                          </option>
+                          <option key={p.value} value={p.value}>{p.label}</option>
                         ))}
                       </select>
                     </label>
                   )}
                   <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-                    <button type="button" onClick={saveCurrentQuestion}>
-                      Lưu vào phòng
-                    </button>
-                    <button type="button" onClick={() => setIsEditing(false)}>
-                      Hủy
-                    </button>
+                    <button type="button" onClick={saveCurrentQuestion}>Lưu vào phòng</button>
+                    <button type="button" onClick={() => setIsEditing(false)}>Hủy</button>
                   </div>
                 </div>
               )}
 
               {showAddQuestion && (
-                <div
-                  style={{
-                    marginTop: 12,
-                    padding: 12,
-                    background: "#f8fafc",
-                    border: "1px solid #0284c7",
-                    borderRadius: 8,
-                  }}
-                >
-                  <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                    Thêm câu hỏi mới cho Trạm {syncedStationNum}
-                  </div>
+                <div style={{ marginTop: 12, padding: 12, background: "#f8fafc", border: "1px solid #0284c7", borderRadius: 8 }}>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>Thêm câu hỏi mới cho Trạm {syncedStationNum}</div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-                    <select
-                      value={newQType}
-                      onChange={(e) => setNewQType(e.target.value)}
-                      style={{ padding: 6 }}
-                    >
+                    <select value={newQType} onChange={(e) => setNewQType(e.target.value)} style={{ padding: 6 }}>
                       <option value="mcq">Trắc nghiệm (A, B, C, D)</option>
                       <option value="text">Tự luận / Nhiệm vụ PHT</option>
                     </select>
-                    <select
-                      value={newQFontSize}
-                      onChange={(e) => setNewQFontSize(Number(e.target.value))}
-                      style={{ padding: 6 }}
-                    >
+                    <select value={newQFontSize} onChange={(e) => setNewQFontSize(Number(e.target.value))} style={{ padding: 6 }}>
                       {FONT_SIZE_PRESETS.map((p) => (
-                        <option key={p.value} value={p.value}>
-                          {p.label}
-                        </option>
+                        <option key={p.value} value={p.value}>{p.label}</option>
                       ))}
                     </select>
                   </div>
@@ -1553,14 +1557,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     style={{ width: "100%", padding: 8, boxSizing: "border-box" }}
                   />
                   {newQType === "mcq" && (
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "1fr 1fr",
-                        gap: 8,
-                        marginTop: 8,
-                      }}
-                    >
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}>
                       {newQOptions.map((opt, idx) => (
                         <input
                           key={idx}
@@ -1575,44 +1572,24 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                       ))}
                       <label style={{ fontSize: 13, gridColumn: "1 / -1" }}>
                         Đáp án đúng:{" "}
-                        <select
-                          value={newQAnswer}
-                          onChange={(e) => setNewQAnswer(e.target.value)}
-                          style={{ padding: 4 }}
-                        >
+                        <select value={newQAnswer} onChange={(e) => setNewQAnswer(e.target.value)} style={{ padding: 4 }}>
                           {["A", "B", "C", "D"].map((k) => (
-                            <option key={k} value={k}>
-                              {k}
-                            </option>
+                            <option key={k} value={k}>{k}</option>
                           ))}
                         </select>
                       </label>
                     </div>
                   )}
                   <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-                    <button type="button" onClick={handleAddQuestion}>
-                      Thêm câu hỏi
-                    </button>
-                    <button type="button" onClick={() => setShowAddQuestion(false)}>
-                      Hủy
-                    </button>
+                    <button type="button" onClick={handleAddQuestion}>Thêm câu hỏi</button>
+                    <button type="button" onClick={() => setShowAddQuestion(false)}>Hủy</button>
                   </div>
                 </div>
               )}
 
               {showAddVideo && (
-                <div
-                  style={{
-                    marginTop: 12,
-                    padding: 12,
-                    background: "#f8fafc",
-                    border: "1px solid #d97706",
-                    borderRadius: 8,
-                  }}
-                >
-                  <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                    Thêm video cho Trạm {syncedStationNum}
-                  </div>
+                <div style={{ marginTop: 12, padding: 12, background: "#f8fafc", border: "1px solid #d97706", borderRadius: 8 }}>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>Thêm video cho Trạm {syncedStationNum}</div>
                   <input
                     value={videoTitle}
                     onChange={(e) => setVideoTitle(e.target.value)}
@@ -1627,52 +1604,25 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                   />
                   <input type="file" accept="video/*" onChange={handleLocalVideoFile} />
                   <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-                    <button type="button" onClick={handleAddVideo}>
-                      Lưu video vào trạm
-                    </button>
-                    <button type="button" onClick={() => setShowAddVideo(false)}>
-                      Hủy
-                    </button>
+                    <button type="button" onClick={handleAddVideo}>Lưu video vào trạm</button>
+                    <button type="button" onClick={() => setShowAddVideo(false)}>Hủy</button>
                   </div>
                 </div>
               )}
 
               {showAddImage && (
-                <div
-                  style={{
-                    marginTop: 12,
-                    padding: 12,
-                    background: "#f8fafc",
-                    border: "1px solid #cbd5e1",
-                    borderRadius: 8,
-                  }}
-                >
+                <div style={{ marginTop: 12, padding: 12, background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: 8 }}>
                   <div style={{ fontWeight: 600, marginBottom: 6 }}>
                     Tải ảnh cho câu hỏi {qIdx + 1} (Trạm {syncedStationNum})
                   </div>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => handleQuestionImageUpload(e, qIdx)}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowAddImage(false)}
-                    style={{ marginTop: 8, marginLeft: 8 }}
-                  >
+                  <input type="file" accept="image/*" onChange={(e) => handleQuestionImageUpload(e, qIdx)} />
+                  <button type="button" onClick={() => setShowAddImage(false)} style={{ marginTop: 8, marginLeft: 8 }}>
                     Đóng
                   </button>
                   <button
                     type="button"
                     onClick={() => handleRemoveQuestionImage(qIdx)}
-                    style={{
-                      marginTop: 8,
-                      marginLeft: 8,
-                      color: "#b91c1c",
-                      background: "#fff",
-                      border: "1px solid #fca5a5",
-                      borderRadius: 6,
-                    }}
+                    style={{ marginTop: 8, marginLeft: 8, color: "#b91c1c", background: "#fff", border: "1px solid #fca5a5", borderRadius: 6 }}
                   >
                     Xóa ảnh
                   </button>
@@ -1682,24 +1632,10 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               {mediaList.length > 0 && (
                 <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
                   {mediaList.map((m) => (
-                    <div
-                      key={m.id}
-                      style={{
-                        background: "#f8fafc",
-                        border: "1px solid #cbd5e1",
-                        borderRadius: 8,
-                        padding: 10,
-                      }}
-                    >
+                    <div key={m.id} style={{ background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: 8, padding: 10 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 6 }}>
                         <strong>Video: {m.title}</strong>
-                        <button
-                          type="button"
-                          onClick={() => removeMedia(m.id)}
-                          style={{ color: "#b91c1c" }}
-                        >
-                          Gỡ
-                        </button>
+                        <button type="button" onClick={() => removeMedia(m.id)} style={{ color: "#b91c1c" }}>Gỡ</button>
                       </div>
                       {m.kind === "youtube" && m.embedUrl ? (
                         <iframe
@@ -1710,27 +1646,14 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                           allowFullScreen
                         />
                       ) : (
-                        <video
-                          src={m.url}
-                          controls
-                          style={{ width: "100%", maxHeight: 280, borderRadius: 6 }}
-                        />
+                        <video src={m.url} controls style={{ width: "100%", maxHeight: 280, borderRadius: 6 }} />
                       )}
                     </div>
                   ))}
                 </div>
               )}
 
-              {/* Bộ đồng hồ độc lập riêng cho từng trạm */}
-              <div
-                style={{
-                  marginTop: 14,
-                  padding: 12,
-                  background: "#f8fafc",
-                  border: "1px solid #cbd5e1",
-                  borderRadius: 8,
-                }}
-              >
+              <div style={{ marginTop: 14, padding: 12, background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: 8 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
                   Đồng hồ độc lập Trạm {syncedStationNum}
                 </div>
@@ -1757,23 +1680,15 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     );
                   })}
                 </div>
-
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <button type="button" onClick={startStationTimer}>
-                    Bắt đầu đếm ngược
-                  </button>
-                  <button type="button" onClick={stopStationTimer}>
-                    Dừng
-                  </button>
-                  <button type="button" onClick={restartStationTimer}>
-                    Đặt lại mốc đã chọn
-                  </button>
+                  <button type="button" onClick={startStationTimer}>Bắt đầu đếm ngược</button>
+                  <button type="button" onClick={stopStationTimer}>Dừng</button>
+                  <button type="button" onClick={restartStationTimer}>Đặt lại mốc đã chọn</button>
                   <span
                     style={{
                       fontSize: 24,
                       fontWeight: 700,
-                      color:
-                        displaySec <= 10 && currentTimerObj?.running ? "#dc2626" : "#0f766e",
+                      color: displaySec <= 10 && currentTimerObj?.running ? "#dc2626" : "#0f766e",
                       marginLeft: 6,
                       fontVariantNumeric: "tabular-nums",
                     }}
@@ -1784,45 +1699,19 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               </div>
             </div>
 
-            <div
-              style={{
-                border: "1px solid #cbd5e1",
-                borderRadius: 10,
-                padding: 12,
-                textAlign: "center",
-                background: "#ffffff",
-              }}
-            >
+            <div style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 12, textAlign: "center", background: "#ffffff" }}>
               <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Quét QR vào nhóm</div>
               {qrUrl && <img src={qrUrl} alt="QR vào phòng" style={{ width: 160, height: 160 }} />}
               <div style={{ fontSize: 11, wordBreak: "break-all", color: "#475569" }}>{joinUrl}</div>
             </div>
           </div>
 
-          <div
-            style={{
-              marginTop: 20,
-              marginBottom: 10,
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: 8,
-            }}
-          >
+          <div style={{ marginTop: 20, marginBottom: 10, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
             <h3 style={{ margin: 0 }}>Kết quả nộp trắc nghiệm Trạm {syncedStationNum}</h3>
             <button
               type="button"
               onClick={awardPointsByRank}
-              style={{
-                padding: "6px 12px",
-                background: "#0f766e",
-                color: "#ffffff",
-                border: "none",
-                borderRadius: 6,
-                cursor: "pointer",
-                fontWeight: 600,
-              }}
+              style={{ padding: "6px 12px", background: "#0f766e", color: "#ffffff", border: "none", borderRadius: 6, cursor: "pointer", fontWeight: 600 }}
             >
               Cộng điểm theo hạng (#1 +2đ, #2 +1đ)
             </button>
@@ -1842,11 +1731,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               </thead>
               <tbody>
                 {Object.entries(teams)
-                  .map(([key, t]) => ({
-                    key,
-                    name: t.name,
-                    sub: t.submissions?.[stationKey] || null,
-                  }))
+                  .map(([key, t]) => ({ key, name: t.name, sub: t.submissions?.[stationKey] || null }))
                   .sort((a, b) => {
                     if (!a.sub && !b.sub) return 0;
                     if (!a.sub) return 1;
@@ -1861,23 +1746,13 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                       : "Chưa nộp";
                     return (
                       <tr key={row.key}>
-                        <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
-                          {row.sub ? `#${idx + 1}` : "-"}
-                        </td>
-                        <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
-                          <strong>{row.name}</strong>
-                        </td>
+                        <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>{row.sub ? `#${idx + 1}` : "-"}</td>
+                        <td style={{ padding: 8, border: "1px solid #cbd5e1" }}><strong>{row.name}</strong></td>
                         <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>{answersText}</td>
+                        <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>{row.sub ? `${row.sub.correctCount}/${row.sub.totalMcq}` : "-"}</td>
+                        <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>{row.sub ? formatDuration(row.sub.durationSec) : "-"}</td>
                         <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
-                          {row.sub ? `${row.sub.correctCount}/${row.sub.totalMcq}` : "-"}
-                        </td>
-                        <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
-                          {row.sub ? formatDuration(row.sub.durationSec) : "-"}
-                        </td>
-                        <td style={{ padding: 8, border: "1px solid #cbd5e1" }}>
-                          {row.sub?.submittedAt
-                            ? new Date(row.sub.submittedAt).toLocaleTimeString("vi-VN")
-                            : "-"}
+                          {row.sub?.submittedAt ? new Date(row.sub.submittedAt).toLocaleTimeString("vi-VN") : "-"}
                         </td>
                       </tr>
                     );
@@ -1886,91 +1761,44 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
             </table>
           </div>
 
-          <div
-            style={{
-              marginTop: 20,
-              marginBottom: 10,
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: 8,
-            }}
-          >
+          <div style={{ marginTop: 20, marginBottom: 10, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
             <h3 style={{ margin: 0 }}>Bảng đồng bộ trực tiếp 4 nhóm</h3>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button
                 type="button"
                 onClick={() => clearTeamsActivity(false)}
-                style={{
-                  padding: "6px 12px",
-                  background: "#fef3c7",
-                  color: "#92400e",
-                  border: "1px solid #f59e0b",
-                  borderRadius: 6,
-                  cursor: "pointer",
-                  fontWeight: 600,
-                }}
+                style={{ padding: "6px 12px", background: "#fef3c7", color: "#92400e", border: "1px solid #f59e0b", borderRadius: 6, cursor: "pointer", fontWeight: 600 }}
               >
                 Xóa nội dung 4 nhóm (giữ điểm)
               </button>
               <button
                 type="button"
                 onClick={() => clearTeamsActivity(true)}
-                style={{
-                  padding: "6px 12px",
-                  background: "#fee2e2",
-                  color: "#991b1b",
-                  border: "1px solid #ef4444",
-                  borderRadius: 6,
-                  cursor: "pointer",
-                  fontWeight: 600,
-                }}
+                style={{ padding: "6px 12px", background: "#fee2e2", color: "#991b1b", border: "1px solid #ef4444", borderRadius: 6, cursor: "pointer", fontWeight: 600 }}
               >
                 Xóa nội dung + về 0đ
               </button>
             </div>
           </div>
 
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))",
-              gap: 12,
-            }}
-          >
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 12 }}>
             {Object.entries(teams).map(([key, t]) => (
-              <div
-                key={key}
-                style={{
-                  border: "1px solid #cbd5e1",
-                  borderRadius: 10,
-                  padding: 12,
-                  background: "#ffffff",
-                }}
-              >
+              <div key={key} style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 12, background: "#ffffff" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <strong>{t.name}</strong>
                   <span style={{ fontSize: 18, fontWeight: 700, color: "#0f766e" }}>{t.score} đ</span>
                 </div>
                 <div style={{ fontSize: 13, marginTop: 6 }}>
-                  Đáp án T1: <strong>{t.answerS1 || "-"}</strong> · T3:{" "}
-                  <strong>{t.answerS3 || "-"}</strong>
+                  Đáp án T1: <strong>{t.answerS1 || "-"}</strong> · T3: <strong>{t.answerS3 || "-"}</strong>
                 </div>
                 <div style={{ fontSize: 13 }}>
                   PHT: <strong>{t.phtStatus}</strong> – {t.phtSummary || "Chưa có tóm tắt"}
                 </div>
                 <div style={{ fontSize: 13 }}>Vận dụng T4: {t.ideaS4 || "-"}</div>
                 <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
-                  <button type="button" onClick={() => adjustScore(key, 1)}>
-                    +1
-                  </button>
-                  <button type="button" onClick={() => adjustScore(key, 2)}>
-                    +2
-                  </button>
-                  <button type="button" onClick={() => adjustScore(key, -1)}>
-                    -1
-                  </button>
+                  <button type="button" onClick={() => adjustScore(key, 1)}>+1</button>
+                  <button type="button" onClick={() => adjustScore(key, 2)}>+2</button>
+                  <button type="button" onClick={() => adjustScore(key, -1)}>-1</button>
                 </div>
               </div>
             ))}
@@ -1981,23 +1809,13 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
             {pendingPeerReviews.map(([id, r]) => (
               <div
                 key={id}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  border: "1px solid #e2e8f0",
-                  borderRadius: 8,
-                  padding: 10,
-                  background: "#ffffff",
-                }}
+                style={{ display: "flex", justifyContent: "space-between", alignItems: "center", border: "1px solid #e2e8f0", borderRadius: 8, padding: 10, background: "#ffffff" }}
               >
                 <div>
                   <strong>{r.fromTeamName}</strong> đánh giá <strong>{r.toTeamName}</strong>:{" "}
                   <span>+{r.points} điểm</span> — <em>{r.reason}</em>
                 </div>
-                <button type="button" onClick={() => approveReview(id, r)}>
-                  Duyệt cộng điểm
-                </button>
+                <button type="button" onClick={() => approveReview(id, r)}>Duyệt cộng điểm</button>
               </div>
             ))}
           </div>
