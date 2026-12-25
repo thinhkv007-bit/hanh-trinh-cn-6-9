@@ -144,6 +144,7 @@ export default function MemberDashboard({ roomCode }) {
   const [phtImageData, setPhtImageData] = useState("");
   const [phtImageName, setPhtImageName] = useState("");
   const [phtClearedManually, setPhtClearedManually] = useState(false);
+  const [s4ClearedManually, setS4ClearedManually] = useState(false);
   const [isUploadingPht, setIsUploadingPht] = useState(false);
 
   const [ideaS4, setIdeaS4] = useState("");
@@ -177,6 +178,14 @@ export default function MemberDashboard({ roomCode }) {
   const gradeKey = room?.grade || "cn6";
   const stationNum = Number(room?.station || 1);
   const stationKey = `s${stationNum}`;
+  const isStation4 = stationNum === 4;
+const activeImageField = isStation4 ? "s4ImageUrl" : "phtImageUrl";
+const activeNameField = isStation4 ? "s4ImageName" : "phtImageName";
+const activeSummaryField = isStation4 ? "s4Summary" : "phtSummary";
+const activeStatusField = isStation4 ? "s4Status" : "phtStatus";
+const activeClearedManually = isStation4 ? s4ClearedManually : phtClearedManually;
+const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClearedManually;
+
   const lesson = LESSONS[gradeKey];
   const myTeamName = TEAM_KEYS.find((t) => t.key === myTeamKey)?.name || "Nhóm 1";
 
@@ -234,20 +243,28 @@ export default function MemberDashboard({ roomCode }) {
     room?.teams?.[myTeamKey]?.submissions?.[stationKey]?.submittedAt,
   ]);
 
-    useEffect(() => {
+      useEffect(() => {
     const teamData = room?.teams?.[myTeamKey];
-    if (phtClearedManually) return;
-    if (teamData?.phtImageUrl && !phtImageData) {
-      setPhtImageData(teamData.phtImageUrl);
-      setPhtImageName(teamData.phtImageName || "Ảnh sản phẩm đã gửi");
+    if (activeClearedManually) return;
+    const savedUrl = teamData?.[activeImageField];
+    const savedName = teamData?.[activeNameField];
+    if (savedUrl && !phtImageData) {
+      setPhtImageData(savedUrl);
+      setPhtImageName(savedName || (isStation4 ? "Ảnh sản phẩm Trạm 4" : "Ảnh sản phẩm đã gửi"));
     }
   }, [
     room?.teams?.[myTeamKey]?.phtImageUrl,
     room?.teams?.[myTeamKey]?.phtImageName,
+    room?.teams?.[myTeamKey]?.s4ImageUrl,
+    room?.teams?.[myTeamKey]?.s4ImageName,
+    activeImageField,
+    activeNameField,
+    activeClearedManually,
+    isStation4,
     myTeamKey,
     phtImageData,
-    phtClearedManually,
   ]);
+
 
 
   useEffect(() => {
@@ -354,13 +371,13 @@ export default function MemberDashboard({ roomCode }) {
     );
   };
 
-    const handlePhtFileChange = async (e) => {
+      const handlePhtFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setIsUploadingPht(true);
     try {
       const compressed = await compressPhtImage(file);
-      setPhtClearedManually(false);
+      setActiveClearedManually(false);
       setPhtImageData(compressed);
       setPhtImageName(file.name || "san-pham-pht.jpg");
       setNotice("Đã chọn ảnh sản phẩm PHT. Có thể xoay 90° rồi bấm Gửi trạng thái & sản phẩm PHT.");
@@ -371,6 +388,7 @@ export default function MemberDashboard({ roomCode }) {
       e.target.value = "";
     }
   };
+
 
 
   const handleRotatePht = async () => {
@@ -387,19 +405,37 @@ export default function MemberDashboard({ roomCode }) {
     }
   };
 
-  const submitPht = async () => {
+    const submitPht = async () => {
     const summaryText =
       phtSummary.trim() ||
-      (phtImageData ? "Đã gửi ảnh sản phẩm PHT" : "Đã hoàn thành phiếu giấy");
+      (phtImageData
+        ? isStation4
+          ? "Đã gửi ảnh sản phẩm Trạm 4"
+          : "Đã gửi ảnh sản phẩm PHT"
+        : "Đã hoàn thành phiếu giấy");
+    const payload = isStation4
+      ? {
+          s4Status: "Đã nộp",
+          s4Summary: summaryText,
+          s4ImageUrl: phtImageData || "",
+          s4ImageName: phtImageName || "",
+          s4UpdatedAt: Date.now(),
+        }
+      : {
+          phtStatus: "Đã nộp",
+          phtSummary: summaryText,
+          phtImageUrl: phtImageData || "",
+          phtImageName: phtImageName || "",
+          phtUpdatedAt: Date.now(),
+        };
     try {
-      await update(ref(db, `rooms/${roomCode}/teams/${myTeamKey}`), {
-        phtStatus: "Đã nộp",
-        phtSummary: summaryText,
-        phtImageUrl: phtImageData || "",
-        phtImageName: phtImageName || "",
-        phtUpdatedAt: Date.now(),
-      });
-      setNotice("Đã gửi sản phẩm PHT lên màn hình giáo viên.");
+      await update(ref(db, `rooms/${roomCode}/teams/${myTeamKey}`), payload);
+      setNotice(
+        isStation4
+          ? "Đã gửi sản phẩm Trạm 4 lên màn hình giáo viên."
+          : "Đã gửi sản phẩm PHT lên màn hình giáo viên."
+      );
+
     } catch {
       if (phtImageData) {
         const smaller = await compressPhtImage(
@@ -834,7 +870,8 @@ export default function MemberDashboard({ roomCode }) {
           </div>
         )}
 
-        {stationNum === 2 && (
+       {(stationNum === 2 || stationNum === 4) && (
+
           <div
             style={{
               border: "1px solid #cbd5e1",
@@ -844,7 +881,8 @@ export default function MemberDashboard({ roomCode }) {
               background: "#ffffff",
             }}
           >
-            <strong>Nộp sản phẩm Phiếu học tập A4 ngang (Trạm 2):</strong>
+            <strong>Nộp sản phẩm Phiếu học tập A4 ngang (Trạm {stationNum}):</strong>
+
             <textarea
               rows={2}
               value={phtSummary}
@@ -934,10 +972,10 @@ export default function MemberDashboard({ roomCode }) {
                     <button type="button" onClick={handleRotatePht} style={{ fontSize: 12 }}>
                       Xoay 90°
                     </button>
-                                <button
+                                            <button
               type="button"
               onClick={() => {
-                setPhtClearedManually(true);
+                setActiveClearedManually(true);
                 setPhtImageData("");
                 setPhtImageName("");
                 setNotice(
@@ -948,6 +986,7 @@ export default function MemberDashboard({ roomCode }) {
             >
               Xóa ảnh
             </button>
+
 
                   </div>
                 </div>

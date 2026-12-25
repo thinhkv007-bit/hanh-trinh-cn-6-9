@@ -715,10 +715,28 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
         color: "#0f172a",
       };
 
-  const pendingPeerReviews = Object.entries(peerReviews).filter(([, r]) => r.status === "pending");
+   const pendingPeerReviews = Object.entries(peerReviews).filter(([, r]) => r.status === "pending");
   const optionFontSize = Math.max(20, Math.round(currentFontSize * 0.8));
   const isStation2Present = activeTab === "present" && previewStation === 2;
+  const isStation4Present = activeTab === "present" && previewStation === 4;
+  const isStationMediaPresent = isStation2Present || isStation4Present;
   const activeTeamS2 = selectedTeamS2 && teams[selectedTeamS2] ? teams[selectedTeamS2] : null;
+  const getTeamMedia = (t) =>
+    isStation4Present
+      ? {
+          imageUrl: t?.s4ImageUrl || "",
+          imageName: t?.s4ImageName || "Ảnh sản phẩm Trạm 4",
+          summary: t?.s4Summary || "Sản phẩm Trạm 4",
+          status: t?.s4Status || "Chưa nộp",
+        }
+      : {
+          imageUrl: t?.phtImageUrl || "",
+          imageName: t?.phtImageName || "Ảnh sản phẩm PHT",
+          summary: t?.phtSummary || "PHT",
+          status: t?.phtStatus || "Chưa nộp",
+        };
+  const activeTeamMedia = activeTeamS2 ? getTeamMedia(activeTeamS2) : null;
+
 
   return (
     <div
@@ -758,7 +776,8 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
         </div>
 
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          {isStation2Present && (
+         {isStationMediaPresent && (
+
             <div
               style={{
                 display: "flex",
@@ -770,7 +789,8 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                 border: "1px solid #10b981",
               }}
             >
-              <span style={{ fontSize: 12, fontWeight: 700, color: "#047857" }}>T2:</span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: "#047857" }}>T{previewStation}:</span>
+
               <strong
                 style={{
                   fontSize: 22,
@@ -890,10 +910,11 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                 );
               })}
 
-              {isStation2Present && (
+                          {isStationMediaPresent && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 2 }}>
                   {Object.entries(teams).map(([key, t]) => {
                     const isViewing = selectedTeamS2 === key;
+                    const teamMedia = getTeamMedia(t);
                     return (
                       <div
                         key={key}
@@ -914,7 +935,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                           <span style={{ fontSize: 14, fontWeight: 800, color: "#0f766e" }}>{t.score} đ</span>
                         </div>
                         <div style={{ fontSize: 11, color: "#475569", marginTop: 1 }}>
-                          {t.phtImageUrl ? "Có ảnh PHT" : t.phtStatus || "Chưa nộp"}
+                          {teamMedia.imageUrl ? `Có ảnh Trạm ${previewStation}` : teamMedia.status}
                         </div>
                         <div
                           style={{ display: "flex", gap: 4, marginTop: 3 }}
@@ -934,7 +955,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                 type="button"
                 onClick={syncPreviewToStudents}
                 style={{
-                  marginTop: isStation2Present ? 4 : "auto",
+                  marginTop: isStationMediaPresent ? 4 : "auto",
                   padding: "7px 8px",
                   borderRadius: 8,
                   border: "1px solid #0369a1",
@@ -955,22 +976,21 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               style={{
                 border: "1px solid #cbd5e1",
                 borderRadius: 12,
-                padding: isStation2Present && activeTeamS2 ? 10 : 20,
-                height: isStation2Present ? "calc(100vh - 150px)" : "auto",
-                maxHeight: isStation2Present ? "calc(100vh - 150px)" : "none",
-                minHeight: isStation2Present ? 0 : 420,
-                overflowY: isStation2Present ? "auto" : "visible",
+                padding: isStationMediaPresent && activeTeamS2 ? 10 : 20,
+                height: isStationMediaPresent ? "calc(100vh - 150px)" : "auto",
+                maxHeight: isStationMediaPresent ? "calc(100vh - 150px)" : "none",
+                minHeight: isStationMediaPresent ? 0 : 420,
+                overflowY: isStationMediaPresent ? "auto" : "visible",
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
                 boxSizing: "border-box",
-                ...(isStation2Present && activeTeamS2
+                ...(isStationMediaPresent && activeTeamS2
                   ? { background: "#0f172a", color: "#ffffff" }
                   : presentBgStyle),
               }}
-
             >
-              {isStation2Present && activeTeamS2 ? (
+              {isStationMediaPresent && activeTeamS2 ? (
                 <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: 8 }}>
                   {/* Thanh điều khiển PHT gọn 1 dòng */}
                   <div
@@ -986,7 +1006,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     }}
                   >
                     <div style={{ fontSize: 15, fontWeight: 700 }}>
-                      {activeTeamS2.name} ({activeTeamS2.score} đ) · {activeTeamS2.phtSummary || "PHT"}
+                      {activeTeamS2.name} ({activeTeamS2.score} đ) · {activeTeamMedia?.summary || `Trạm ${previewStation}`}
                     </div>
 
                     <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
@@ -1061,6 +1081,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     </div>
                   </div>
 
+
                   {/* Vùng ảnh PHT phủ rộng + hỗ trợ zoom */}
                   <div
                     style={{
@@ -1074,7 +1095,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                       minHeight: "calc(100vh - 178px)",
                     }}
                   >
-                    {activeTeamS2.phtImageUrl ? (
+                    {activeTeamMedia?.imageUrl? (
                       <img
                         src={activeTeamS2.phtImageUrl}
                         alt={`Sản phẩm PHT ${activeTeamS2.name}`}
