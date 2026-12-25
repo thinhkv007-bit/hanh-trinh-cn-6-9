@@ -16,6 +16,15 @@ const TIMER_PRESETS = [
   { label: "10 phút", seconds: 600 },
 ];
 
+const FONT_SIZE_PRESETS = [
+  { label: "Vừa (24px)", value: 24 },
+  { label: "Lớn (30px)", value: 30 },
+  { label: "Rất lớn (36px)", value: 36 },
+  { label: "Siêu lớn (42px)", value: 42 },
+];
+
+const DEFAULT_QUESTION_FONT_SIZE = 30;
+
 function createDefaultTimers() {
   return {
     s1: { remaining: 60, running: false, updatedAt: Date.now() },
@@ -46,6 +55,7 @@ function buildStationDefaults(lesson, stationNum) {
           prompt: lesson.station1.prompt,
           options: [...lesson.station1.options],
           answer: lesson.station1.answer || "B",
+          fontSize: DEFAULT_QUESTION_FONT_SIZE,
         },
       ],
       media: [],
@@ -53,7 +63,15 @@ function buildStationDefaults(lesson, stationNum) {
   }
   if (stationNum === 2) {
     return {
-      questions: [{ type: "text", prompt: lesson.station2, options: [], answer: "" }],
+      questions: [
+        {
+          type: "text",
+          prompt: lesson.station2,
+          options: [],
+          answer: "",
+          fontSize: DEFAULT_QUESTION_FONT_SIZE,
+        },
+      ],
       media: [],
     };
   }
@@ -65,13 +83,22 @@ function buildStationDefaults(lesson, stationNum) {
           prompt: lesson.station3.prompt,
           options: [...lesson.station3.options],
           answer: lesson.station3.answer || "C",
+          fontSize: DEFAULT_QUESTION_FONT_SIZE,
         },
       ],
       media: [],
     };
   }
   return {
-    questions: [{ type: "text", prompt: lesson.station4, options: [], answer: "" }],
+    questions: [
+      {
+        type: "text",
+        prompt: lesson.station4,
+        options: [],
+        answer: "",
+        fontSize: DEFAULT_QUESTION_FONT_SIZE,
+      },
+    ],
     media: [],
   };
 }
@@ -170,11 +197,15 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
   const [draftPrompt, setDraftPrompt] = useState("");
   const [draftOptions, setDraftOptions] = useState(["A. ", "B. ", "C. ", "D. "]);
   const [draftAnswer, setDraftAnswer] = useState("B");
+  const [draftFontSize, setDraftFontSize] = useState(DEFAULT_QUESTION_FONT_SIZE);
+
   const [showAddQuestion, setShowAddQuestion] = useState(false);
   const [newQPrompt, setNewQPrompt] = useState("");
   const [newQType, setNewQType] = useState("mcq");
   const [newQOptions, setNewQOptions] = useState(["A. ", "B. ", "C. ", "D. "]);
   const [newQAnswer, setNewQAnswer] = useState("B");
+  const [newQFontSize, setNewQFontSize] = useState(DEFAULT_QUESTION_FONT_SIZE);
+
   const [showAddVideo, setShowAddVideo] = useState(false);
   const [showAddImage, setShowAddImage] = useState(false);
   const [videoTitle, setVideoTitle] = useState("");
@@ -300,6 +331,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
   const qIdxRaw = Number(room?.stationQuestionIdx?.[stationKey] || 0);
   const qIdx = Math.min(Math.max(0, qIdxRaw), questions.length - 1);
   const currentQ = questions[qIdx] || defaults.questions[0];
+  const currentFontSize = Number(currentQ?.fontSize) || DEFAULT_QUESTION_FONT_SIZE;
 
   const safeUpdate = (path, data) => {
     setErrMsg("");
@@ -378,8 +410,22 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
       currentQ.options?.length === 4 ? [...currentQ.options] : ["A. ", "B. ", "C. ", "D. "];
     setDraftOptions(opts);
     setDraftAnswer(currentQ.answer || "B");
+    setDraftFontSize(Number(currentQ.fontSize) || DEFAULT_QUESTION_FONT_SIZE);
     setIsEditing(true);
     setShowAddQuestion(false);
+  };
+
+  const updateCurrentQuestionFontSize = async (nextFontSize) => {
+    const size = Number(nextFontSize) || DEFAULT_QUESTION_FONT_SIZE;
+    const updatedQuestions = questions.map((q, i) =>
+      i === qIdx ? { ...q, fontSize: size } : q
+    );
+    await safeUpdate(`rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`, {
+      questions: updatedQuestions,
+      media: mediaList,
+    });
+    setDraftFontSize(size);
+    setStatusMsg(`Đã đổi cỡ chữ câu ${qIdx + 1} (Trạm ${activeViewStationNum}) thành ${size}px.`);
   };
 
   const saveCurrentQuestion = async () => {
@@ -390,6 +436,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
             prompt: draftPrompt.trim() || q.prompt,
             options: q.type === "mcq" ? draftOptions.map((o) => o.trim()) : [],
             answer: q.type === "mcq" ? draftAnswer : "",
+            fontSize: Number(draftFontSize) || DEFAULT_QUESTION_FONT_SIZE,
           }
         : q
     );
@@ -408,6 +455,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
       prompt: newQPrompt.trim(),
       options: newQType === "mcq" ? newQOptions.map((o) => o.trim()) : [],
       answer: newQType === "mcq" ? newQAnswer : "",
+      fontSize: Number(newQFontSize) || DEFAULT_QUESTION_FONT_SIZE,
     };
     const updatedQuestions = [...questions, item];
     await safeUpdate(`rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`, {
@@ -677,14 +725,16 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
       };
 
   const pendingPeerReviews = Object.entries(peerReviews).filter(([, r]) => r.status === "pending");
+  const optionFontSize = Math.max(20, Math.round(currentFontSize * 0.8));
 
   return (
     <div
       ref={containerRef}
       style={{
-        padding: 16,
+        padding: "10px 14px",
         fontFamily: "system-ui, sans-serif",
-        maxWidth: 1240,
+        width: "100%",
+        maxWidth: "100%",
         margin: "0 auto",
         textAlign: "left",
         background: "#f8fafc",
@@ -701,14 +751,14 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
           flexWrap: "wrap",
           alignItems: "center",
           background: "#ffffff",
-          padding: "12px 16px",
+          padding: "10px 16px",
           borderRadius: 12,
           border: "1px solid #cbd5e1",
         }}
       >
         <div>
-          <h2 style={{ margin: 0, fontSize: 20 }}>Cổng Giáo viên – Hành trình săn kho báu</h2>
-          <p style={{ margin: "2px 0 0", color: "#475569", fontSize: 13 }}>
+          <h2 style={{ margin: 0, fontSize: 22 }}>Cổng Giáo viên – Hành trình săn kho báu</h2>
+          <p style={{ margin: "2px 0 0", color: "#475569", fontSize: 14 }}>
             Phòng: <strong>{roomCode}</strong> · {lesson.gradeLabel} – {lesson.title} · HS đang ở{" "}
             <strong>Trạm {syncedStationNum}</strong>
           </p>
@@ -784,11 +834,11 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
 
       {/* ================= THẺ TRÌNH CHIẾU ================= */}
       {activeTab === "present" && (
-        <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 12 }}>
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "150px 1fr",
+              gridTemplateColumns: "132px 1fr",
               gap: 12,
               alignItems: "stretch",
             }}
@@ -821,13 +871,13 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                       background: isSelected ? "#0f766e" : "#f1f5f9",
                       color: isSelected ? "#ffffff" : "#0f172a",
                       fontWeight: 700,
-                      fontSize: 15,
+                      fontSize: 16,
                       cursor: "pointer",
                       textAlign: "left",
                     }}
                   >
                     <div>Trạm {st}</div>
-                    <div style={{ fontSize: 12, opacity: 0.9, marginTop: 2 }}>
+                    <div style={{ fontSize: 13, opacity: 0.9, marginTop: 2 }}>
                       {formatMMSS(displayByStation[key] ?? 0)}
                       {stationTimers[key]?.running ? " ▶" : ""}
                       {isSynced ? " · HS" : ""}
@@ -860,8 +910,8 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               style={{
                 border: "1px solid #cbd5e1",
                 borderRadius: 12,
-                padding: 22,
-                minHeight: 380,
+                padding: 24,
+                minHeight: 420,
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
@@ -875,14 +925,34 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     justifyContent: "space-between",
                     alignItems: "center",
                     gap: 8,
-                    marginBottom: 12,
+                    marginBottom: 14,
                     flexWrap: "wrap",
                   }}
                 >
-                  <span style={{ fontSize: 14, fontWeight: 700, opacity: 0.9 }}>
+                  <span style={{ fontSize: 15, fontWeight: 700, opacity: 0.92 }}>
                     TRẠM {previewStation} · Câu {qIdx + 1}/{questions.length}
                   </span>
-                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                    <select
+                      value={currentFontSize}
+                      onChange={(e) => updateCurrentQuestionFontSize(e.target.value)}
+                      title="Chọn cỡ chữ cho câu hỏi hiện tại"
+                      style={{
+                        padding: "4px 8px",
+                        borderRadius: 6,
+                        border: "1px solid #cbd5e1",
+                        background: "#ffffff",
+                        color: "#0f172a",
+                        fontSize: 13,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {FONT_SIZE_PRESETS.map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
                     {questions.length > 1 && (
                       <>
                         <button type="button" onClick={() => switchQuestion(-1)} disabled={qIdx === 0}>
@@ -903,7 +973,15 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                   </div>
                 </div>
 
-                <div style={{ fontSize: 24, fontWeight: 700, lineHeight: 1.35 }}>{currentQ.prompt}</div>
+                <div
+                  style={{
+                    fontSize: currentFontSize,
+                    fontWeight: 700,
+                    lineHeight: 1.35,
+                  }}
+                >
+                  {currentQ.prompt}
+                </div>
 
                 {currentQ?.imageUrl && (
                   <div style={{ marginTop: 14 }}>
@@ -912,7 +990,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                       alt={`Ảnh Trạm ${previewStation}`}
                       style={{
                         maxWidth: "100%",
-                        maxHeight: 300,
+                        maxHeight: currentFontSize >= 36 ? 260 : 340,
                         objectFit: "contain",
                         borderRadius: 10,
                         background: "rgba(255,255,255,0.92)",
@@ -925,10 +1003,10 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                 {currentQ.type === "mcq" && Array.isArray(currentQ.options) && (
                   <ul
                     style={{
-                      paddingLeft: 26,
+                      paddingLeft: 28,
                       margin: "14px 0 0",
-                      fontSize: 20,
-                      lineHeight: 1.6,
+                      fontSize: optionFontSize,
+                      lineHeight: 1.5,
                     }}
                   >
                     {currentQ.options.map((o, i) => (
@@ -954,7 +1032,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                           <iframe
                             src={m.embedUrl}
                             title={m.title}
-                            style={{ width: "100%", height: 280, border: 0, borderRadius: 8 }}
+                            style={{ width: "100%", height: 300, border: 0, borderRadius: 8 }}
                             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                             allowFullScreen
                           />
@@ -962,7 +1040,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                           <video
                             src={m.url}
                             controls
-                            style={{ width: "100%", maxHeight: 280, borderRadius: 8 }}
+                            style={{ width: "100%", maxHeight: 300, borderRadius: 8 }}
                           />
                         )}
                       </div>
@@ -980,6 +1058,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     background: "#fef3c7",
                     color: "#92400e",
                     fontWeight: 700,
+                    fontSize: 18,
                     alignSelf: "flex-start",
                   }}
                 >
@@ -993,7 +1072,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "220px repeat(4, 1fr)",
+              gridTemplateColumns: "230px repeat(4, 1fr)",
               gap: 10,
               background: "#ffffff",
               padding: 12,
@@ -1012,12 +1091,12 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                 justifyContent: "space-between",
               }}
             >
-              <div style={{ fontSize: 12, fontWeight: 700, color: "#475569" }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: "#475569" }}>
                 Thời gian · Trạm {previewStation}
               </div>
               <div
                 style={{
-                  fontSize: 34,
+                  fontSize: 40,
                   fontWeight: 800,
                   fontVariantNumeric: "tabular-nums",
                   color: displaySec <= 10 && currentTimerObj?.running ? "#dc2626" : "#0f766e",
@@ -1052,10 +1131,10 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <strong>{t.name}</strong>
-                  <span style={{ fontSize: 22, fontWeight: 800, color: "#0f766e" }}>{t.score} đ</span>
+                  <strong style={{ fontSize: 17 }}>{t.name}</strong>
+                  <span style={{ fontSize: 26, fontWeight: 800, color: "#0f766e" }}>{t.score} đ</span>
                 </div>
-                <div style={{ fontSize: 12, color: "#475569", marginTop: 6 }}>
+                <div style={{ fontSize: 14, color: "#475569", marginTop: 6 }}>
                   {previewStation === 1 && `Đáp án: ${t.answerS1 || "-"}`}
                   {previewStation === 2 && `PHT: ${t.phtStatus || "Chưa nộp"}`}
                   {previewStation === 3 && `Đáp án: ${t.answerS3 || "-"}`}
@@ -1375,7 +1454,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                           style={{ padding: 6 }}
                         />
                       ))}
-                      <label style={{ fontSize: 13, gridColumn: "1 / -1" }}>
+                      <label style={{ fontSize: 13 }}>
                         Đáp án đúng:{" "}
                         <select
                           value={draftAnswer}
@@ -1389,7 +1468,37 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                           ))}
                         </select>
                       </label>
+                      <label style={{ fontSize: 13 }}>
+                        Cỡ chữ trình chiếu:{" "}
+                        <select
+                          value={draftFontSize}
+                          onChange={(e) => setDraftFontSize(Number(e.target.value))}
+                          style={{ padding: 4 }}
+                        >
+                          {FONT_SIZE_PRESETS.map((p) => (
+                            <option key={p.value} value={p.value}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
                     </div>
+                  )}
+                  {currentQ.type !== "mcq" && (
+                    <label style={{ display: "block", fontSize: 13, marginTop: 8 }}>
+                      Cỡ chữ trình chiếu:{" "}
+                      <select
+                        value={draftFontSize}
+                        onChange={(e) => setDraftFontSize(Number(e.target.value))}
+                        style={{ padding: 4 }}
+                      >
+                        {FONT_SIZE_PRESETS.map((p) => (
+                          <option key={p.value} value={p.value}>
+                            {p.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   )}
                   <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
                     <button type="button" onClick={saveCurrentQuestion}>
@@ -1415,14 +1524,27 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                   <div style={{ fontWeight: 700, marginBottom: 6 }}>
                     Thêm câu hỏi mới cho Trạm {syncedStationNum}
                   </div>
-                  <select
-                    value={newQType}
-                    onChange={(e) => setNewQType(e.target.value)}
-                    style={{ padding: 6, marginBottom: 8 }}
-                  >
-                    <option value="mcq">Trắc nghiệm (A, B, C, D)</option>
-                    <option value="text">Tự luận / Nhiệm vụ PHT</option>
-                  </select>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+                    <select
+                      value={newQType}
+                      onChange={(e) => setNewQType(e.target.value)}
+                      style={{ padding: 6 }}
+                    >
+                      <option value="mcq">Trắc nghiệm (A, B, C, D)</option>
+                      <option value="text">Tự luận / Nhiệm vụ PHT</option>
+                    </select>
+                    <select
+                      value={newQFontSize}
+                      onChange={(e) => setNewQFontSize(Number(e.target.value))}
+                      style={{ padding: 6 }}
+                    >
+                      {FONT_SIZE_PRESETS.map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <textarea
                     rows={3}
                     value={newQPrompt}
