@@ -1095,10 +1095,11 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                       minHeight: "calc(100vh - 178px)",
                     }}
                   >
-                    {activeTeamMedia?.imageUrl? (
+                                        {activeTeamMedia?.imageUrl ? (
                       <img
-                        src={activeTeamS2.phtImageUrl}
-                        alt={`Sản phẩm PHT ${activeTeamS2.name}`}
+                        key={`${previewStation}-${selectedTeamS2}`}
+                        src={activeTeamMedia.imageUrl}
+                        alt={`${activeTeamMedia.summary || `Trạm ${previewStation}`} ${activeTeamS2.name}`}
                         style={{
                           width: phtZoom === 1 ? "100%" : `${phtZoom * 100}%`,
                           height: phtZoom === 1 ? "100%" : "auto",
@@ -1109,9 +1110,10 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                       />
                     ) : (
                       <div style={{ color: "#475569", fontSize: 22, padding: 24 }}>
-                        Nhóm chưa tải ảnh sản phẩm PHT.
+                        Nhóm chưa tải ảnh sản phẩm Trạm {previewStation}.
                       </div>
                     )}
+
                   </div>
                 </div>
               ) : (
