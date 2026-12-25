@@ -847,12 +847,12 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               alignItems: "stretch",
             }}
           >
-            {/* Cột trái: 4 nút Trạm (+ Nhóm 1–4 xếp dọc dưới Trạm 4 ở Trạm 2) */}
+                        {/* Cột trái: 4 nút Trạm (+ Nhóm 1–4 xếp dọc dưới Trạm 4 ở Trạm 2) */}
             <div
               style={{
                 display: "flex",
                 flexDirection: "column",
-                gap: 6,
+                gap: isStation2Present ? 4 : 6,
                 background: "#ffffff",
                 padding: 8,
                 borderRadius: 12,
@@ -869,7 +869,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     type="button"
                     onClick={() => handleSelectPresentStation(st)}
                     style={{
-                      padding: isStation2Present ? "8px 9px" : "14px 10px",
+                      padding: isStation2Present ? "6px 8px" : "14px 10px",
                       borderRadius: 10,
                       border: isSynced ? "2px solid #0f766e" : "1px solid #cbd5e1",
                       background: isSelected ? "#0f766e" : "#f1f5f9",
@@ -891,7 +891,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               })}
 
               {isStation2Present && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 2 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 2 }}>
                   {Object.entries(teams).map(([key, t]) => {
                     const isViewing = selectedTeamS2 === key;
                     return (
@@ -902,7 +902,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                           setPhtZoom(1);
                         }}
                         style={{
-                          padding: "7px 9px",
+                          padding: "5px 8px",
                           borderRadius: 10,
                           border: isViewing ? "2px solid #0369a1" : "1px solid #cbd5e1",
                           background: isViewing ? "#e0f2fe" : "#f8fafc",
@@ -911,13 +911,13 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                       >
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                           <strong style={{ fontSize: 13 }}>{t.name}</strong>
-                          <span style={{ fontSize: 15, fontWeight: 800, color: "#0f766e" }}>{t.score} đ</span>
+                          <span style={{ fontSize: 14, fontWeight: 800, color: "#0f766e" }}>{t.score} đ</span>
                         </div>
                         <div style={{ fontSize: 11, color: "#475569", marginTop: 1 }}>
                           {t.phtImageUrl ? "Có ảnh PHT" : t.phtStatus || "Chưa nộp"}
                         </div>
                         <div
-                          style={{ display: "flex", gap: 4, marginTop: 5 }}
+                          style={{ display: "flex", gap: 4, marginTop: 3 }}
                           onClick={(e) => e.stopPropagation()}
                         >
                           <button type="button" onClick={() => adjustScore(key, 1)}>+1</button>
@@ -934,8 +934,8 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                 type="button"
                 onClick={syncPreviewToStudents}
                 style={{
-                  marginTop: "auto",
-                  padding: "9px 8px",
+                  marginTop: isStation2Present ? 4 : "auto",
+                  padding: "7px 8px",
                   borderRadius: 8,
                   border: "1px solid #0369a1",
                   background: "#e0f2fe",
@@ -949,13 +949,17 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               </button>
             </div>
 
+
             {/* Khung chính bên phải */}
             <div
               style={{
                 border: "1px solid #cbd5e1",
                 borderRadius: 12,
-                padding: isStation2Present && activeTeamS2 ? 10 : 24,
-                minHeight: isStation2Present ? "calc(100vh - 108px)" : 420,
+                padding: isStation2Present && activeTeamS2 ? 10 : 20,
+                height: isStation2Present ? "calc(100vh - 150px)" : "auto",
+                maxHeight: isStation2Present ? "calc(100vh - 150px)" : "none",
+                minHeight: isStation2Present ? 0 : 420,
+                overflowY: isStation2Present ? "auto" : "visible",
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-between",
@@ -964,6 +968,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                   ? { background: "#0f172a", color: "#ffffff" }
                   : presentBgStyle),
               }}
+
             >
               {isStation2Present && activeTeamS2 ? (
                 <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: 8 }}>
