@@ -143,6 +143,7 @@ export default function MemberDashboard({ roomCode }) {
   const [phtSummary, setPhtSummary] = useState("");
   const [phtImageData, setPhtImageData] = useState("");
   const [phtImageName, setPhtImageName] = useState("");
+  const [phtClearedManually, setPhtClearedManually] = useState(false);
   const [isUploadingPht, setIsUploadingPht] = useState(false);
 
   const [ideaS4, setIdeaS4] = useState("");
@@ -233,8 +234,9 @@ export default function MemberDashboard({ roomCode }) {
     room?.teams?.[myTeamKey]?.submissions?.[stationKey]?.submittedAt,
   ]);
 
-  useEffect(() => {
+    useEffect(() => {
     const teamData = room?.teams?.[myTeamKey];
+    if (phtClearedManually) return;
     if (teamData?.phtImageUrl && !phtImageData) {
       setPhtImageData(teamData.phtImageUrl);
       setPhtImageName(teamData.phtImageName || "Ảnh sản phẩm đã gửi");
@@ -244,7 +246,9 @@ export default function MemberDashboard({ roomCode }) {
     room?.teams?.[myTeamKey]?.phtImageName,
     myTeamKey,
     phtImageData,
+    phtClearedManually,
   ]);
+
 
   useEffect(() => {
     if (targetTeamKey === myTeamKey) {
@@ -350,12 +354,13 @@ export default function MemberDashboard({ roomCode }) {
     );
   };
 
-  const handlePhtFileChange = async (e) => {
+    const handlePhtFileChange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setIsUploadingPht(true);
     try {
       const compressed = await compressPhtImage(file);
+      setPhtClearedManually(false);
       setPhtImageData(compressed);
       setPhtImageName(file.name || "san-pham-pht.jpg");
       setNotice("Đã chọn ảnh sản phẩm PHT. Có thể xoay 90° rồi bấm Gửi trạng thái & sản phẩm PHT.");
@@ -366,6 +371,7 @@ export default function MemberDashboard({ roomCode }) {
       e.target.value = "";
     }
   };
+
 
   const handleRotatePht = async () => {
     if (!phtImageData) return;
@@ -928,16 +934,21 @@ export default function MemberDashboard({ roomCode }) {
                     <button type="button" onClick={handleRotatePht} style={{ fontSize: 12 }}>
                       Xoay 90°
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPhtImageData("");
-                        setPhtImageName("");
-                      }}
-                      style={{ color: "#b91c1c", fontSize: 12 }}
-                    >
-                      Xóa ảnh
-                    </button>
+                                <button
+              type="button"
+              onClick={() => {
+                setPhtClearedManually(true);
+                setPhtImageData("");
+                setPhtImageName("");
+                setNotice(
+                  "Đã xóa ảnh trên khung xem trước của nhóm (ảnh đã nộp trên máy GV vẫn giữ nguyên)."
+                );
+              }}
+              style={{ color: "#b91c1c", fontSize: 12 }}
+            >
+              Xóa ảnh
+            </button>
+
                   </div>
                 </div>
               </div>
