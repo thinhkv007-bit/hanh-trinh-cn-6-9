@@ -1264,8 +1264,9 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
             </div>
           </div>
 
-          {/* Thanh ngang phía dưới cho Trạm 1, 3, 4 */}
-          {!isStation2Present && (
+         {/* Thanh ngang phía dưới cho Trạm 1, 3 */}
+         {!isStationMediaPresent && (
+
             <div
               style={{
                 display: "grid",
