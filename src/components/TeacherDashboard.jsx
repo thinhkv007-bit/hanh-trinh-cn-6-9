@@ -252,6 +252,10 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
             phtSummary: "",
             phtImageUrl: "",
             phtImageName: "",
+            s4Status: "Chưa nộp",
+            s4Summary: "",
+            s4ImageUrl: "",
+            s4ImageName: "",
             ideaS4: "",
           };
         });
@@ -350,7 +354,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
     setShowAddQuestion(false);
     setShowAddVideo(false);
     setPreviewStation(station);
-    if (station !== 2) setSelectedTeamS2("");
+    if (station !== 2 && station !== 4) setSelectedTeamS2("");
     safeUpdate(`rooms/${roomCode}`, { station, pickedTeam: "" });
   };
 
@@ -359,7 +363,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
     setIsEditing(false);
     setShowAddQuestion(false);
     setShowAddVideo(false);
-    if (st !== 2) setSelectedTeamS2("");
+    if (st !== 2 && st !== 4) setSelectedTeamS2("");
   };
 
   const syncPreviewToStudents = () => {
@@ -658,7 +662,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
   const clearTeamsActivity = (resetScores = false) => {
     const label = resetScores
       ? "Xóa toàn bộ nội dung hoạt động VÀ đưa điểm 4 nhóm về 0?"
-      : "Xóa toàn bộ đáp án T1/T3, PHT T2, Vận dụng T4 và bài nộp trắc nghiệm của 4 nhóm? (Vẫn giữ nguyên điểm)";
+      : "Xóa toàn bộ đáp án T1/T3, PHT T2, Sản phẩm T4 và bài nộp trắc nghiệm của 4 nhóm? (Vẫn giữ nguyên điểm)";
     if (!window.confirm(label)) return;
 
     const updates = {};
@@ -669,6 +673,10 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
       updates[`rooms/${roomCode}/teams/${key}/phtSummary`] = "";
       updates[`rooms/${roomCode}/teams/${key}/phtImageUrl`] = "";
       updates[`rooms/${roomCode}/teams/${key}/phtImageName`] = "";
+      updates[`rooms/${roomCode}/teams/${key}/s4Status`] = "Chưa nộp";
+      updates[`rooms/${roomCode}/teams/${key}/s4Summary`] = "";
+      updates[`rooms/${roomCode}/teams/${key}/s4ImageUrl`] = "";
+      updates[`rooms/${roomCode}/teams/${key}/s4ImageName`] = "";
       updates[`rooms/${roomCode}/teams/${key}/ideaS4`] = "";
       updates[`rooms/${roomCode}/teams/${key}/submissions`] = null;
       if (resetScores) updates[`rooms/${roomCode}/teams/${key}/score`] = 0;
@@ -715,7 +723,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
         color: "#0f172a",
       };
 
-   const pendingPeerReviews = Object.entries(peerReviews).filter(([, r]) => r.status === "pending");
+  const pendingPeerReviews = Object.entries(peerReviews).filter(([, r]) => r.status === "pending");
   const optionFontSize = Math.max(20, Math.round(currentFontSize * 0.8));
   const isStation2Present = activeTab === "present" && previewStation === 2;
   const isStation4Present = activeTab === "present" && previewStation === 4;
@@ -737,7 +745,6 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
         };
   const activeTeamMedia = activeTeamS2 ? getTeamMedia(activeTeamS2) : null;
 
-
   return (
     <div
       ref={containerRef}
@@ -753,7 +760,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
         boxSizing: "border-box",
       }}
     >
-      {/* Thanh tiêu đề + Đồng hồ Trạm 2 + 2 thẻ Trình chiếu / Quản trị */}
+      {/* Thanh tiêu đề + Đồng hồ Trạm 2/4 + 2 thẻ Trình chiếu / Quản trị */}
       <div
         style={{
           display: "flex",
@@ -776,8 +783,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
         </div>
 
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-         {isStationMediaPresent && (
-
+          {isStationMediaPresent && (
             <div
               style={{
                 display: "flex",
@@ -790,7 +796,6 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               }}
             >
               <span style={{ fontSize: 12, fontWeight: 700, color: "#047857" }}>T{previewStation}:</span>
-
               <strong
                 style={{
                   fontSize: 22,
@@ -862,17 +867,17 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: isStation2Present ? "172px 1fr" : "132px 1fr",
+              gridTemplateColumns: isStationMediaPresent ? "172px 1fr" : "132px 1fr",
               gap: 10,
               alignItems: "stretch",
             }}
           >
-                        {/* Cột trái: 4 nút Trạm (+ Nhóm 1–4 xếp dọc dưới Trạm 4 ở Trạm 2) */}
+            {/* Cột trái: 4 nút Trạm (+ Nhóm 1–4 xếp dọc ở Trạm 2 và Trạm 4) */}
             <div
               style={{
                 display: "flex",
                 flexDirection: "column",
-                gap: isStation2Present ? 4 : 6,
+                gap: isStationMediaPresent ? 4 : 6,
                 background: "#ffffff",
                 padding: 8,
                 borderRadius: 12,
@@ -889,7 +894,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     type="button"
                     onClick={() => handleSelectPresentStation(st)}
                     style={{
-                      padding: isStation2Present ? "6px 8px" : "14px 10px",
+                      padding: isStationMediaPresent ? "6px 8px" : "14px 10px",
                       borderRadius: 10,
                       border: isSynced ? "2px solid #0f766e" : "1px solid #cbd5e1",
                       background: isSelected ? "#0f766e" : "#f1f5f9",
@@ -910,7 +915,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                 );
               })}
 
-                          {isStationMediaPresent && (
+              {isStationMediaPresent && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 2 }}>
                   {Object.entries(teams).map(([key, t]) => {
                     const isViewing = selectedTeamS2 === key;
@@ -970,7 +975,6 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
               </button>
             </div>
 
-
             {/* Khung chính bên phải */}
             <div
               style={{
@@ -992,7 +996,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
             >
               {isStationMediaPresent && activeTeamS2 ? (
                 <div style={{ display: "flex", flexDirection: "column", height: "100%", gap: 8 }}>
-                  {/* Thanh điều khiển PHT gọn 1 dòng */}
+                  {/* Thanh điều khiển ảnh gọn 1 dòng */}
                   <div
                     style={{
                       display: "flex",
@@ -1081,8 +1085,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                     </div>
                   </div>
 
-
-                  {/* Vùng ảnh PHT phủ rộng + hỗ trợ zoom */}
+                  {/* Vùng ảnh phủ rộng + hỗ trợ zoom */}
                   <div
                     style={{
                       flex: 1,
@@ -1095,7 +1098,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                       minHeight: "calc(100vh - 178px)",
                     }}
                   >
-                                        {activeTeamMedia?.imageUrl ? (
+                    {activeTeamMedia?.imageUrl ? (
                       <img
                         key={`${previewStation}-${selectedTeamS2}`}
                         src={activeTeamMedia.imageUrl}
@@ -1113,7 +1116,6 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                         Nhóm chưa tải ảnh sản phẩm Trạm {previewStation}.
                       </div>
                     )}
-
                   </div>
                 </div>
               ) : (
@@ -1264,9 +1266,8 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
             </div>
           </div>
 
-         {/* Thanh ngang phía dưới cho Trạm 1, 3 */}
-         {!isStationMediaPresent && (
-
+          {/* Thanh ngang phía dưới cho Trạm 1, 3 */}
+          {!isStationMediaPresent && (
             <div
               style={{
                 display: "grid",
@@ -1863,6 +1864,9 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
                 </div>
                 <div style={{ fontSize: 13 }}>
                   PHT: <strong>{t.phtStatus}</strong> – {t.phtSummary || "Chưa có tóm tắt"}
+                </div>
+                <div style={{ fontSize: 13 }}>
+                  Trạm 4: <strong>{t.s4Status || "Chưa nộp"}</strong> – {t.s4Summary || "Chưa có tóm tắt"}
                 </div>
                 <div style={{ fontSize: 13 }}>Vận dụng T4: {t.ideaS4 || "-"}</div>
                 <div style={{ display: "flex", gap: 6, marginTop: 10 }}>
