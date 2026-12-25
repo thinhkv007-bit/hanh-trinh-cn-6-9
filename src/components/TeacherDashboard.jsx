@@ -193,6 +193,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [errMsg, setErrMsg] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
+  const [customLessonTitleInput, setCustomLessonTitleInput] = useState("");
 
   const [isEditing, setIsEditing] = useState(false);
   const [draftPrompt, setDraftPrompt] = useState("");
@@ -311,6 +312,19 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
   const activeViewStationNum = activeTab === "present" ? previewStation : syncedStationNum;
   const stationKey = `s${activeViewStationNum}`;
   const lesson = LESSONS[gradeKey];
+  const displayLessonTitle =
+  room?.customLessonTitle?.trim() || `${lesson.gradeLabel} – ${lesson.title}`;
+
+useEffect(() => {
+  setCustomLessonTitleInput(room?.customLessonTitle || `${lesson.gradeLabel} – ${lesson.title}`);
+}, [room?.customLessonTitle, lesson.gradeLabel, lesson.title, roomCode]);
+
+const saveCustomLessonTitle = async () => {
+  const trimmed = customLessonTitleInput.trim();
+  await safeUpdate(`rooms/${roomCode}`, { customLessonTitle: trimmed });
+  setStatusMsg(trimmed ? `Đã cập nhật tên môn/bài: ${trimmed}` : "Đã khôi phục tên môn/bài mặc định.");
+};
+
   const teams = room?.teams || {};
   const peerReviews = room?.peerReviews || {};
 
@@ -777,7 +791,7 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
         <div>
           <h2 style={{ margin: 0, fontSize: 20 }}>Cổng Giáo viên – Hành trình săn kho báu</h2>
           <p style={{ margin: "2px 0 0", color: "#475569", fontSize: 13 }}>
-            Phòng: <strong>{roomCode}</strong> · {lesson.gradeLabel} – {lesson.title} · HS đang ở{" "}
+           Phòng: <strong>{roomCode}</strong> · {displayLessonTitle} · HS đang ở{" "}
             <strong>Trạm {syncedStationNum}</strong>
           </p>
         </div>
@@ -1407,6 +1421,34 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
             <button type="button" onClick={createNewRoom} style={{ padding: "8px 12px" }}>
               Tạo phòng mới
             </button>
+                        <input
+              type="text"
+              value={customLessonTitleInput}
+              onChange={(e) => setCustomLessonTitleInput(e.target.value)}
+              placeholder="Tên môn / bài (vd: Công nghệ 7 – Bài 5)"
+              style={{ padding: "8px 10px", minWidth: 260, borderRadius: 6, border: "1px solid #cbd5e1" }}
+            />
+            <button
+              type="button"
+              onClick={saveCustomLessonTitle}
+              style={{ padding: "8px 12px", background: "#0f766e", color: "#fff", border: "none", borderRadius: 6, fontWeight: 600, cursor: "pointer" }}
+            >
+              Lưu tên môn/bài
+            </button>
+            {room?.customLessonTitle && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomLessonTitleInput("");
+                  safeUpdate(`rooms/${roomCode}`, { customLessonTitle: "" });
+                  setStatusMsg("Đã khôi phục tên môn/bài mặc định.");
+                }}
+                style={{ padding: "8px 10px" }}
+              >
+                Mặc định
+              </button>
+            )}
+
           </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 200px", gap: 16 }}>
