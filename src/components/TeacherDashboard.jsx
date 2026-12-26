@@ -1649,7 +1649,8 @@ const saveCustomLessonTitle = async () => {
                   <strong>{Math.round((1 - bgOverlay) * 100)}% rõ</strong>
                 </label>
 
-                {questions.length > 1 && (
+                {(questions.length > 1 || Number(syncedStationNum) === 1 || Number(syncedStationNum) === 3) && (
+
                   <div style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center" }}>
                     <button type="button" onClick={() => switchQuestion(-1)} disabled={qIdx === 0}>
                       Câu trước
