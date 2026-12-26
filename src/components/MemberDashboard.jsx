@@ -612,9 +612,12 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
         }}
       >
         <h2 style={{ margin: 0 }}>Cổng Nhóm – Phòng {roomCode}</h2>
-        <p style={{ margin: "4px 0 12px", color: "#475569" }}>
-          {lesson?.gradeLabel || "Công nghệ"} · Trạm {stationNum} · {mcqQuestions.length} câu trắc nghiệm
+                <p style={{ margin: "4px 0 12px", color: "#475569" }}>
+          {room?.customLessonTitle?.trim() ||
+            (lesson ? `${lesson.gradeLabel} – ${lesson.title}` : "Công nghệ")}{" "}
+          · Trạm {stationNum} · {mcqQuestions.length} câu trắc nghiệm
         </p>
+
 
         <div
           style={{
