@@ -496,19 +496,38 @@ const saveCustomLessonTitle = async () => {
     setStatusMsg(`Đã thêm câu hỏi mới vào Trạm ${activeViewStationNum}.`);
   };
 
-  const handleDeleteQuestion = async () => {
-    if (questions.length <= 1) {
-      setStatusMsg("Mỗi trạm cần giữ ít nhất 1 câu hỏi; bạn có thể bấm Sửa câu hỏi.");
+    const handleDeleteQuestion = async () => {
+    const isStation1Or3 =
+      Number(syncedStationNum) === 1 || Number(syncedStationNum) === 3;
+
+    if (!isStation1Or3 && questions.length <= 1) {
+      setStatusMsg(
+        "Mỗi trạm cần giữ ít nhất 1 câu hỏi; bạn có thể bấm Sửa câu hỏi."
+      );
       return;
     }
+
     const updatedQuestions = questions.filter((_, i) => i !== qIdx);
-    const nextIdx = Math.max(0, qIdx - 1);
-    await safeUpdate(`rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`, {
-      questions: updatedQuestions,
-      media: mediaList,
+    const nextIdx =
+      updatedQuestions.length === 0
+        ? 0
+        : Math.max(0, Math.min(qIdx - 1, updatedQuestions.length - 1));
+
+    await safeUpdate(
+      `rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`,
+      {
+        questions: updatedQuestions,
+        media: mediaList,
+      }
+    );
+    await safeUpdate(`rooms/${roomCode}/stationQuestionIdx`, {
+      [stationKey]: nextIdx,
     });
-    await safeUpdate(`rooms/${roomCode}/stationQuestionIdx`, { [stationKey]: nextIdx });
-    setStatusMsg("Đã xóa câu hỏi hiện tại.");
+    setStatusMsg(
+      updatedQuestions.length === 0
+        ? "Đã xóa câu hỏi cuối cùng của trạm."
+        : "Đã xóa câu hỏi hiện tại."
+    );
   };
 
   const switchQuestion = (delta) => {
