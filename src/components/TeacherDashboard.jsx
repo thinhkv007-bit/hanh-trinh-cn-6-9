@@ -1257,20 +1257,38 @@ const saveCustomLessonTitle = async () => {
                             </option>
                           ))}
                         </select>
-                        {questions.length > 1 && (
-                          <>
-                            <button type="button" onClick={() => switchQuestion(-1)} disabled={qIdx === 0}>
-                              ← Câu trước
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => switchQuestion(1)}
-                              disabled={qIdx >= questions.length - 1}
-                            >
-                              Câu sau →
-                            </button>
-                          </>
-                        )}
+                        {(questions.length > 1 || syncedStationNum === 1 || syncedStationNum === 3) && (
+  <>
+    {questions.length > 1 && (
+      <>
+        <button
+          type="button"
+          onClick={() => switchQuestion(-1)}
+          disabled={qIdx === 0}
+        >
+          ← Câu trước
+        </button>
+        <button
+          type="button"
+          onClick={() => switchQuestion(1)}
+          disabled={qIdx >= questions.length - 1}
+        >
+          Câu sau →
+        </button>
+      </>
+    )}
+    {(syncedStationNum === 1 || syncedStationNum === 3) && (
+      <button
+        type="button"
+        onClick={handleDeleteQuestion}
+        style={{ color: "#b91c1c" }}
+      >
+        Xóa câu
+      </button>
+    )}
+  </>
+)}
+
                         <button type="button" onClick={pickRandomTeam}>
                           Bốc thăm
                         </button>
