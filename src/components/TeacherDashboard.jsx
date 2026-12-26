@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { ref, set, update, onValue } from "firebase/database";
 import { db } from "../firebase";
 import { LESSONS } from "../data/lessons";
+import TeacherAuthGate from "./TeacherAuthGate";
 
 const TEAM_NAMES = ["Nhóm 1", "Nhóm 2", "Nhóm 3", "Nhóm 4"];
 
@@ -193,6 +194,13 @@ export default function TeacherDashboard({ roomCode, setRoomCode }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [errMsg, setErrMsg] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
+  const [authApi, setAuthApi] = useState(null);
+const [showChangePass, setShowChangePass] = useState(false);
+const [oldPass, setOldPass] = useState("");
+const [newPass, setNewPass] = useState("");
+const [confirmPass, setConfirmPass] = useState("");
+const [passMsg, setPassMsg] = useState("");
+
   const [customLessonTitleInput, setCustomLessonTitleInput] = useState("");
 
   const [isEditing, setIsEditing] = useState(false);
@@ -760,6 +768,8 @@ const saveCustomLessonTitle = async () => {
   const activeTeamMedia = activeTeamS2 ? getTeamMedia(activeTeamS2) : null;
 
   return (
+    <TeacherAuthGate onAuthReady={setAuthApi}>
+
     <div
       ref={containerRef}
       style={{
@@ -861,8 +871,86 @@ const saveCustomLessonTitle = async () => {
           <button type="button" onClick={toggleFullscreen} style={{ padding: "8px 10px" }}>
             {isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
           </button>
+          <button
+  type="button"
+  onClick={() => {
+    setPassMsg("");
+    setShowChangePass((v) => !v);
+  }}
+  style={{ padding: "8px 10px" }}
+>
+  Đổi mật khẩu
+</button>
+<button
+  type="button"
+  onClick={() => authApi?.logout?.()}
+  style={{ padding: "8px 10px", color: "#b91c1c" }}
+>
+  Đăng xuất
+</button>
+
         </div>
       </div>
+{showChangePass && (
+  <div
+    style={{
+      marginTop: 8,
+      padding: 12,
+      borderRadius: 10,
+      background: "#ffffff",
+      border: "1px solid #cbd5e1",
+      display: "flex",
+      gap: 8,
+      flexWrap: "wrap",
+      alignItems: "center",
+    }}
+  >
+    <input
+      type="password"
+      value={oldPass}
+      onChange={(e) => setOldPass(e.target.value)}
+      placeholder="Mật khẩu hiện tại"
+      style={{ padding: "7px 10px", borderRadius: 6, border: "1px solid #cbd5e1" }}
+    />
+    <input
+      type="password"
+      value={newPass}
+      onChange={(e) => setNewPass(e.target.value)}
+      placeholder="Mật khẩu mới (≥ 6 ký tự)"
+      style={{ padding: "7px 10px", borderRadius: 6, border: "1px solid #cbd5e1" }}
+    />
+    <input
+      type="password"
+      value={confirmPass}
+      onChange={(e) => setConfirmPass(e.target.value)}
+      placeholder="Nhập lại mật khẩu mới"
+      style={{ padding: "7px 10px", borderRadius: 6, border: "1px solid #cbd5e1" }}
+    />
+    <button
+      type="button"
+      onClick={async () => {
+        if (newPass !== confirmPass) {
+          setPassMsg("Mật khẩu mới nhập lại không khớp.");
+          return;
+        }
+        const res = await authApi?.changePassword?.(oldPass, newPass);
+        setPassMsg(res?.message || "Không thể đổi mật khẩu.");
+        if (res?.ok) {
+          setOldPass("");
+          setNewPass("");
+          setConfirmPass("");
+        }
+      }}
+      style={{ padding: "7px 12px", background: "#0f766e", color: "#fff", border: "none", borderRadius: 6, fontWeight: 600, cursor: "pointer" }}
+    >
+      Lưu mật khẩu
+    </button>
+    <button type="button" onClick={() => setShowChangePass(false)} style={{ padding: "7px 10px" }}>
+      Đóng
+    </button>
+    {passMsg && <span style={{ fontSize: 13, fontWeight: 600, color: "#0f766e" }}>{passMsg}</span>}
+  </div>
+)}
 
       {errMsg && (
         <div style={{ marginTop: 8, padding: "8px 12px", borderRadius: 8, background: "#fee2e2", color: "#991b1b" }}>
@@ -1938,5 +2026,7 @@ const saveCustomLessonTitle = async () => {
         </div>
       )}
     </div>
+    </TeacherAuthGate>
+
   );
 }
