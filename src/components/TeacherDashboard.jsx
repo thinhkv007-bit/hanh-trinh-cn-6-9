@@ -322,6 +322,10 @@ const [passMsg, setPassMsg] = useState("");
   const lesson = LESSONS[gradeKey];
   const displayLessonTitle =
   room?.customLessonTitle?.trim() || `${lesson.gradeLabel} – ${lesson.title}`;
+    const displayGameTitle = room?.gameTitle?.trim() || "Hành trình săn kho báu";
+  const [isEditingGameTitle, setIsEditingGameTitle] = useState(false);
+  const [draftGameTitle, setDraftGameTitle] = useState(displayGameTitle);
+
 
 useEffect(() => {
   setCustomLessonTitleInput(room?.customLessonTitle || `${lesson.gradeLabel} – ${lesson.title}`);
@@ -827,11 +831,45 @@ const questions = isClearedStation
         }}
       >
         <div>
-          <h2 style={{ margin: 0, fontSize: 20 }}>Cổng Giáo viên – Hành trình săn kho báu</h2>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+  <h2 style={{ margin: 0, fontSize: 20 }}>Cổng Giáo viên – {displayGameTitle}</h2>
+  <button
+    type="button"
+    onClick={() => {
+      setDraftGameTitle(displayGameTitle);
+      setIsEditingGameTitle((prev) => !prev);
+    }}
+  >
+    Sửa tên game
+  </button>
+</div>
+
           <p style={{ margin: "2px 0 0", color: "#475569", fontSize: 13 }}>
            Phòng: <strong>{roomCode}</strong> · {displayLessonTitle} · HS đang ở{" "}
             <strong>Trạm {syncedStationNum}</strong>
           </p>
+          {isEditingGameTitle && (
+  <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+    <input
+      value={draftGameTitle}
+      onChange={(e) => setDraftGameTitle(e.target.value)}
+      placeholder="Nhập tên game..."
+      style={{ padding: "4px 8px" }}
+    />
+    <button
+      type="button"
+      onClick={async () => {
+        const nextTitle = draftGameTitle.trim() || "Hành trình săn kho báu";
+        await safeUpdate(`rooms/${roomCode}`, { gameTitle: nextTitle });
+        setIsEditingGameTitle(false);
+        setStatusMsg("Đã cập nhật tên game cho cả phòng.");
+      }}
+    >
+      Lưu tên game
+    </button>
+  </div>
+)}
+
         </div>
 
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
