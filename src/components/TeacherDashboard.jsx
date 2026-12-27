@@ -1648,7 +1648,8 @@ const questions = isClearedStation
             <select value={gradeKey} onChange={(e) => setGrade(e.target.value)} style={{ padding: 8 }}>
               {Object.values(LESSONS).map((l) => (
                 <option key={l.id} value={l.id}>
-                  {l.gradeLabel} – {l.title}
+                {{ cn6: "Công nghệ 6", cn7: "Công nghệ 7", cn8: "Công nghệ 8", cn9: "Công nghệ 9" }[l.id] || l.gradeLabel}
+
                 </option>
               ))}
             </select>
