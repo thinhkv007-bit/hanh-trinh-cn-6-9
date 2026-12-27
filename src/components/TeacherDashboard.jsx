@@ -1714,15 +1714,7 @@ const questions = isClearedStation
                     ))}
                   </ul>
                 )}
-                {syncedStationNum === 2 && (
-                  <div style={{ marginTop: 8, display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {[1, 2, 3, 4].map((s) => (
-                      <button key={s} type="button" onClick={() => setStepS2(s)}>
-                        Bước S2: {s}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                
               </div>
 
               {isEditing && (
