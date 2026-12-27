@@ -1380,8 +1380,10 @@ const questions = isClearedStation
                       display: "flex",
                       alignItems: phtZoom > 1 ? "flex-start" : "center",
                       justifyContent: phtZoom > 1 ? "flex-start" : "center",
-                      minHeight: "calc(100vh - 178px)",
-                    }}
+                                minHeight: "calc(100vh - 210px)",
+          maxHeight: "calc(100vh - 210px)",
+        }}
+
                   >
                     {activeTeamMedia?.imageUrl ? (
                       <img
