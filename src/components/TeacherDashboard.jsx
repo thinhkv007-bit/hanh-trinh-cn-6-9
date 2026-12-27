@@ -346,10 +346,15 @@ const saveCustomLessonTitle = async () => {
 
   const defaults = buildStationDefaults(lesson, activeViewStationNum);
   const savedStation = room?.customLessons?.[gradeKey]?.[stationKey];
-  const questions =
-    Array.isArray(savedStation?.questions) && savedStation.questions.length > 0
-      ? savedStation.questions
-      : defaults.questions;
+  const isClearedStation =
+  (Number(activeViewStationNum) === 1 || Number(activeViewStationNum) === 3) &&
+  savedStation?.questionsCleared === true;
+const questions = isClearedStation
+  ? []
+  : Array.isArray(savedStation?.questions) && savedStation.questions.length > 0
+    ? savedStation.questions
+    : defaults.questions;
+
   const mediaList = Array.isArray(savedStation?.media) ? savedStation.media : [];
   const bgImageUrl = savedStation?.bgImageUrl || "";
   const bgOverlay = Math.min(0.85, Math.max(0, Number(savedStation?.bgOverlay ?? 0.35)));
@@ -516,8 +521,10 @@ const saveCustomLessonTitle = async () => {
     await safeUpdate(
       `rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`,
       {
-        questions: updatedQuestions,
-        media: mediaList,
+              questions: updatedQuestions.length === 0 ? null : updatedQuestions,
+      questionsCleared: updatedQuestions.length === 0,
+      media: mediaList,
+
       }
     );
     await safeUpdate(`rooms/${roomCode}/stationQuestionIdx`, {
