@@ -872,7 +872,8 @@ const questions = isClearedStation
 
           <p style={{ margin: "2px 0 0", color: "#475569", fontSize: 13 }}>
            Phòng: <strong>{roomCode}</strong> · {displayLessonTitle} · HS đang ở{" "}
-            <strong>Trạm {syncedStationNum}</strong>
+            <strong>{getStationLabel(syncedStationNum)}</strong>
+
           </p>
           {editingStationName && (
   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
@@ -1131,7 +1132,8 @@ const questions = isClearedStation
                       textAlign: "left",
                     }}
                   >
-                    <div>Trạm {st}</div>
+                    <div>{getStationLabel(st)}</div>
+
                     <div style={{ fontSize: 11, opacity: 0.9, marginTop: 1 }}>
                       {formatMMSS(displayByStation[key] ?? 0)}
                       {stationTimers[key]?.running ? " ▶" : ""}
@@ -1197,7 +1199,8 @@ const questions = isClearedStation
                   cursor: "pointer",
                 }}
               >
-                Đồng bộ HS → Trạm {previewStation}
+                Đồng bộ HS → {getStationLabel(previewStation)}
+
               </button>
             </div>
 
@@ -1358,7 +1361,7 @@ const questions = isClearedStation
                       }}
                     >
                       <span style={{ fontSize: 15, fontWeight: 700, opacity: 0.92 }}>
-                        TRẠM {previewStation} · Câu {qIdx + 1}/{questions.length}
+                      {getStationLabel(previewStation).toUpperCase()} · Câu {qIdx + 1}/{questions.length}
                       </span>
                       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                         <select
@@ -1535,7 +1538,8 @@ const questions = isClearedStation
                 }}
               >
                 <div style={{ fontSize: 13, fontWeight: 700, color: "#475569" }}>
-                  Thời gian · Trạm {previewStation}
+                  Thời gian · {getStationLabel(previewStation)}
+
                 </div>
                 <div
                   style={{
@@ -1701,7 +1705,7 @@ const questions = isClearedStation
                         cursor: "pointer",
                       }}
                     >
-                      Trạm {st} · {formatMMSS(displayByStation[key] ?? 0)}
+                      {getStationLabel(st)} · {formatMMSS(displayByStation[key] ?? 0)}
                       {tRunning ? " ▶" : ""}
                     </button>
                   );
