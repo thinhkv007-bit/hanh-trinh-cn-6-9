@@ -1483,22 +1483,31 @@ const questions = isClearedStation
 </div>
 
 
-                    {currentQ?.imageUrl && (
-                      <div style={{ marginTop: 14 }}>
-                        <img
-                          src={currentQ.imageUrl}
-                          alt={`Ảnh Trạm ${previewStation}`}
-                          style={{
-                            maxWidth: "100%",
-                            maxHeight: currentFontSize >= 36 ? 260 : 340,
-                            objectFit: "contain",
-                            borderRadius: 10,
-                            background: "rgba(255,255,255,0.92)",
-                            padding: 6,
-                          }}
-                        />
-                      </div>
-                    )}
+                   {currentQ?.imageUrl && (
+  <div
+    style={{
+      marginTop: 14,
+      width: "100%",
+      display: "flex",
+      justifyContent: "center",
+    }}
+  >
+    <img
+      src={currentQ.imageUrl}
+      alt={`Ảnh Trạm ${previewStation}`}
+      style={{
+        width: "100%",
+        maxWidth: 960,
+        maxHeight: "62vh",
+        objectFit: "contain",
+        borderRadius: 10,
+        background: "rgba(255,255,255,0.95)",
+        padding: 6,
+      }}
+    />
+  </div>
+)}
+
 
                     {currentQ.type === "mcq" && Array.isArray(currentQ.options) && (
                       <ul
