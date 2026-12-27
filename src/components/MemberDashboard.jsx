@@ -732,9 +732,10 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
               </button>
             </div>
 
-            <div style={{ marginBottom: 8 }}>
+                        <div style={{ marginBottom: 8, whiteSpace: "pre-line", lineHeight: 1.5 }}>
               <strong>Đề bài:</strong> {currentMcq.prompt}
             </div>
+
             {currentMcq?.imageUrl && (
               <div style={{ margin: "8px 0 10px" }}>
                 <img
