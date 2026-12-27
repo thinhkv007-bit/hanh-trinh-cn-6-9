@@ -490,8 +490,10 @@ const questions = isClearedStation
     };
     const updatedQuestions = [...questions, item];
     await safeUpdate(`rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`, {
-      questions: updatedQuestions,
+            questions: updatedQuestions,
+      questionsCleared: false,
       media: mediaList,
+
     });
     await safeUpdate(`rooms/${roomCode}/stationQuestionIdx`, {
       [stationKey]: updatedQuestions.length - 1,
