@@ -1530,34 +1530,90 @@ const questions = isClearedStation
 
                     {mediaList.length > 0 && (
                       <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-                        {mediaList.map((m) => (
-                          <div
-                            key={m.id}
-                            style={{
-                              background: "rgba(255,255,255,0.95)",
-                              color: "#0f172a",
-                              borderRadius: 10,
-                              padding: 10,
-                            }}
-                          >
-                            <div style={{ fontWeight: 700, marginBottom: 6 }}>Video: {m.title}</div>
-                            {m.kind === "youtube" && m.embedUrl ? (
-                              <iframe
-                                src={m.embedUrl}
-                                title={m.title}
-                                style={{ width: "100%", height: "clamp(340px, 48vh, 520px)", border: 0, borderRadius: 8 }}
-                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                allowFullScreen
-                              />
-                            ) : (
-                              <video
-                                src={m.url}
-                                controls
-                                style={{ width: "100%", maxHeight: 300, borderRadius: 8 }}
-                              />
-                            )}
-                          </div>
-                        ))}
+                                                {mediaList.map((m) => {
+                          const isExpanded = expandedVideoId === m.id;
+                          return (
+                            <div
+                              key={m.id}
+                              style={
+                                isExpanded
+                                  ? {
+                                      position: "fixed",
+                                      inset: 0,
+                                      zIndex: 9999,
+                                      background: "#0f172a",
+                                      color: "#ffffff",
+                                      padding: 16,
+                                      display: "flex",
+                                      flexDirection: "column",
+                                      gap: 10,
+                                      boxSizing: "border-box",
+                                    }
+                                  : {
+                                      background: "rgba(255,255,255,0.95)",
+                                      color: "#0f172a",
+                                      borderRadius: 10,
+                                      padding: 10,
+                                    }
+                              }
+                            >
+                              <div
+                                style={{
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "center",
+                                  gap: 8,
+                                }}
+                              >
+                                <div style={{ fontWeight: 700 }}>Video: {m.title}</div>
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedVideoId(isExpanded ? null : m.id)}
+                                  style={{
+                                    padding: "6px 12px",
+                                    borderRadius: 8,
+                                    border: "1px solid #0f766e",
+                                    background: isExpanded ? "#dc2626" : "#0f766e",
+                                    color: "#ffffff",
+                                    fontWeight: 700,
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  {isExpanded ? "Thu nhỏ" : "Phóng to"}
+                                </button>
+                              </div>
+
+                              {m.kind === "youtube" && m.embedUrl ? (
+                                <iframe
+                                  src={m.embedUrl}
+                                  title={m.title}
+                                  style={{
+                                    width: "100%",
+                                    height: isExpanded ? "100%" : "clamp(340px, 48vh, 520px)",
+                                    flex: isExpanded ? 1 : undefined,
+                                    border: 0,
+                                    borderRadius: 8,
+                                  }}
+                                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                  allowFullScreen
+                                />
+                              ) : (
+                                <video
+                                  src={m.url}
+                                  controls
+                                  style={{
+                                    width: "100%",
+                                    maxHeight: isExpanded ? "calc(100vh - 80px)" : "52vh",
+                                    flex: isExpanded ? 1 : undefined,
+                                    borderRadius: 8,
+                                  }}
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+
+                      
                       </div>
                     )}
                   </div>
