@@ -202,6 +202,9 @@ const [confirmPass, setConfirmPass] = useState("");
 const [passMsg, setPassMsg] = useState("");
 
   const [customLessonTitleInput, setCustomLessonTitleInput] = useState("");
+  const [libraryLessons, setLibraryLessons] = useState({});
+  const [selectedLibraryLessonId, setSelectedLibraryLessonId] = useState("");
+
 
   const [isEditing, setIsEditing] = useState(false);
   const [draftPrompt, setDraftPrompt] = useState("");
@@ -283,6 +286,17 @@ const [passMsg, setPassMsg] = useState("");
     });
     return () => unsub();
   }, [roomCode]);
+  useEffect(() => {
+  const gKey = room?.grade || "cn6";
+  const libRef = ref(db, `lessonLibrary/${gKey}`);
+  const unsub = onValue(libRef, (snap) => {
+    setLibraryLessons(snap.exists() ? snap.val() : {});
+  });
+  return () => unsub();
+}, [room?.grade]);
+
+  
+
 
   const stationTimers = room?.stationTimers || createDefaultTimers();
 
@@ -347,6 +361,39 @@ const saveCustomLessonTitle = async () => {
   await safeUpdate(`rooms/${roomCode}`, { customLessonTitle: trimmed });
   setStatusMsg(trimmed ? `Đã cập nhật tên môn/bài: ${trimmed}` : "Đã khôi phục tên môn/bài mặc định.");
 };
+  const saveLessonToLibrary = async () => {
+    const gKey = room?.grade || "cn6";
+    const title =
+      (customLessonTitleInput || "").trim() || `${lesson.gradeLabel} – ${lesson.title}`;
+    const lessonId = selectedLibraryLessonId || `bai-${Date.now()}`;
+    const payload = {
+      id: lessonId,
+      title,
+      grade: gKey,
+      updatedAt: Date.now(),
+      stationNames: room?.stationNames || {},
+      customLessons: room?.customLessons?.[gKey] || {},
+    };
+    await safeUpdate(`lessonLibrary/${gKey}/${lessonId}`, payload);
+    setSelectedLibraryLessonId(lessonId);
+    setStatusMsg(`Đã lưu vào kho (${gKey.toUpperCase()}): ${title}`);
+  };
+
+  const loadLessonFromLibrary = async (lessonId) => {
+    const gKey = room?.grade || "cn6";
+    const item = libraryLessons?.[lessonId];
+    if (!item) return;
+    setSelectedLibraryLessonId(lessonId);
+    setCustomLessonTitleInput(item.title || "");
+    await safeUpdate(`rooms/${roomCode}`, {
+      customLessonTitle: item.title || "",
+      stationNames: item.stationNames || {},
+      [`customLessons/${gKey}`]: item.customLessons || {},
+      stationQuestionIdx: { s1: 0, s2: 0, s3: 0, s4: 0 },
+      pickedTeam: "",
+    });
+    setStatusMsg(`Đã nạp bài từ kho: ${item.title}`);
+  };
 
   const teams = room?.teams || {};
   const peerReviews = room?.peerReviews || {};
@@ -1685,6 +1732,42 @@ const questions = isClearedStation
             )}
 
           </div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8, marginBottom: 12, alignItems: "center" }}>
+        <select
+          value={selectedLibraryLessonId}
+          onChange={(e) => {
+            const id = e.target.value;
+            setSelectedLibraryLessonId(id);
+            if (id) loadLessonFromLibrary(id);
+          }}
+          style={{ padding: 8, minWidth: 260 }}
+        >
+          <option value="">-- Chọn bài đã lưu trong kho ({gradeKey.toUpperCase()}) --</option>
+          {Object.values(libraryLessons || {})
+            .sort((a, b) => (b?.updatedAt || 0) - (a?.updatedAt || 0))
+            .map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.title || item.id}
+              </option>
+            ))}
+        </select>
+
+        <button type="button" onClick={saveLessonToLibrary} style={{ padding: "8px 12px" }}>
+          Lưu vào kho
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedLibraryLessonId("");
+            setCustomLessonTitleInput("");
+            setStatusMsg("Đã sẵn sàng tạo bài mới cho kho. Hãy nhập tên bài rồi bấm Lưu vào kho.");
+          }}
+          style={{ padding: "8px 12px" }}
+        >
+          + Bài mới
+        </button>
+      </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 200px", gap: 16 }}>
             <div style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 16, background: "#ffffff" }}>
