@@ -1543,7 +1543,7 @@ const questions = isClearedStation
                               <iframe
                                 src={m.embedUrl}
                                 title={m.title}
-                                style={{ width: "100%", height: 300, border: 0, borderRadius: 8 }}
+                                style={{ width: "100%", height: "clamp(340px, 48vh, 520px)", border: 0, borderRadius: 8 }}
                                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                                 allowFullScreen
                               />
