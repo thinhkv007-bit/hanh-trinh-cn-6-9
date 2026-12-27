@@ -221,8 +221,10 @@ const [passMsg, setPassMsg] = useState("");
 
   const [showAddVideo, setShowAddVideo] = useState(false);
   const [showAddImage, setShowAddImage] = useState(false);
+  const [expandedVideoId, setExpandedVideoId] = useState(null);
   const [videoTitle, setVideoTitle] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
+
 
   const joinUrl = `${window.location.origin}/?room=${roomCode}&role=member`;
 
