@@ -178,6 +178,9 @@ export default function MemberDashboard({ roomCode }) {
   const gradeKey = room?.grade || "cn6";
   const stationNum = Number(room?.station || 1);
   const stationKey = `s${stationNum}`;
+    const stationNames = room?.stationNames || {};
+  const getStationLabel = (num) => stationNames?.[num]?.trim() || `Trạm ${num}`;
+
   const isStation4 = stationNum === 4;
 const activeImageField = isStation4 ? "s4ImageUrl" : "phtImageUrl";
 const activeNameField = isStation4 ? "s4ImageName" : "phtImageName";
@@ -615,7 +618,7 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
                 <p style={{ margin: "4px 0 12px", color: "#475569" }}>
           {room?.customLessonTitle?.trim() ||
             (lesson ? `${lesson.gradeLabel} – ${lesson.title}` : "Công nghệ")}{" "}
-          · Trạm {stationNum} · {mcqQuestions.length} câu trắc nghiệm
+          · {getStationLabel(stationNum)} · {mcqQuestions.length} câu trắc nghiệm
         </p>
 
 
@@ -632,7 +635,7 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
           }}
         >
           <div>
-            <div style={{ fontSize: 12, color: "#475569" }}>Thời gian làm bài Trạm {stationNum}</div>
+            <div style={{ fontSize: 12, color: "#475569" }}>Thời gian làm bài {getStationLabel(stationNum)}</div>
             <div
               style={{
                 fontSize: 13,
@@ -829,7 +832,7 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
               background: "#f8fafc",
             }}
           >
-            <strong>Nhiệm vụ Trạm {stationNum}:</strong> {questions[0]?.prompt}
+            <strong>Nhiệm vụ {getStationLabel(stationNum)}:</strong> {questions[0]?.prompt}
             {questions[0]?.imageUrl && (
               <div style={{ marginTop: 8 }}>
                 <img
@@ -884,7 +887,7 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
               background: "#ffffff",
             }}
           >
-            <strong>Nộp sản phẩm Phiếu học tập A4 ngang (Trạm {stationNum}):</strong>
+            <strong>Nộp sản phẩm Phiếu học tập A4 ngang ({getStationLabel(stationNum)}):</strong>
 
             <textarea
               rows={2}
