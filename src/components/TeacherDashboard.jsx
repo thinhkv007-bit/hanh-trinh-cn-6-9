@@ -325,6 +325,17 @@ const [passMsg, setPassMsg] = useState("");
     const displayGameTitle = room?.gameTitle?.trim() || "Hành trình săn kho báu";
   const [isEditingGameTitle, setIsEditingGameTitle] = useState(false);
   const [draftGameTitle, setDraftGameTitle] = useState(displayGameTitle);
+    const stationNames = room?.stationNames || {};
+  const getStationLabel = (num) => stationNames?.[num]?.trim() || `Trạm ${num}`;
+
+  const [editingStationName, setEditingStationName] = useState(false);
+  const [draftStationNames, setDraftStationNames] = useState({
+    1: getStationLabel(1),
+    2: getStationLabel(2),
+    3: getStationLabel(3),
+    4: getStationLabel(4),
+  });
+
 
 
 useEffect(() => {
@@ -842,12 +853,59 @@ const questions = isClearedStation
   >
     Sửa tên game
   </button>
+  <button
+  type="button"
+  onClick={() => {
+    setDraftStationNames({
+      1: getStationLabel(1),
+      2: getStationLabel(2),
+      3: getStationLabel(3),
+      4: getStationLabel(4),
+    });
+    setEditingStationName((prev) => !prev);
+  }}
+>
+  Đổi tên các trạm
+</button>
+
 </div>
 
           <p style={{ margin: "2px 0 0", color: "#475569", fontSize: 13 }}>
            Phòng: <strong>{roomCode}</strong> · {displayLessonTitle} · HS đang ở{" "}
             <strong>Trạm {syncedStationNum}</strong>
           </p>
+          {editingStationName && (
+  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+    {[1, 2, 3, 4].map((num) => (
+      <input
+        key={num}
+        value={draftStationNames[num] ?? ""}
+        onChange={(e) =>
+          setDraftStationNames((prev) => ({ ...prev, [num]: e.target.value }))
+        }
+        placeholder={`Tên Trạm ${num}`}
+        style={{ padding: "4px 8px", width: 150 }}
+      />
+    ))}
+    <button
+      type="button"
+      onClick={async () => {
+        const cleaned = {
+          1: (draftStationNames[1] || "").trim() || "Trạm 1",
+          2: (draftStationNames[2] || "").trim() || "Trạm 2",
+          3: (draftStationNames[3] || "").trim() || "Trạm 3",
+          4: (draftStationNames[4] || "").trim() || "Trạm 4",
+        };
+        await safeUpdate(`rooms/${roomCode}`, { stationNames: cleaned });
+        setEditingStationName(false);
+        setStatusMsg("Đã cập nhật tên các trạm cho cả phòng.");
+      }}
+    >
+      Lưu tên trạm
+    </button>
+  </div>
+)}
+
           {isEditingGameTitle && (
   <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
     <input
