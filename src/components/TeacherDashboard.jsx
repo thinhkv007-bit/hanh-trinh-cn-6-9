@@ -379,27 +379,28 @@ const saveCustomLessonTitle = async () => {
     setStatusMsg(`Đã lưu vào kho (${gKey.toUpperCase()}): ${title}`);
   };
 
- const loadLessonFromLibrary = async (lessonId) => {
-  const gKey = room?.grade || "cn6";
-  const item = libraryLessons?.[lessonId];
-  if (!item) return;
+   const loadLessonFromLibrary = async (lessonId) => {
+    const gKey = gradeKey || room?.grade || "cn6";
+    const item = libraryLessons?.[lessonId];
+    if (!item) return;
 
-  const nextTitle = item.title || "";
-  setSelectedLibraryLessonId(lessonId);
-  setCustomLessonTitleInput(nextTitle);
+    const nextTitle = (item.title || "").trim() || lessonId;
+    setSelectedLibraryLessonId(lessonId);
+    setCustomLessonTitleInput(nextTitle);
 
-  await safeUpdate(`rooms/${roomCode}`, {
-    customLessonTitle: nextTitle,
-    stationNames: item.stationNames || {},
-    stationQuestionIdx: { s1: 0, s2: 0, s3: 0, s4: 0 },
-    pickedTeam: "",
-  });
+    await safeUpdate(`rooms/${roomCode}`, {
+      customLessonTitle: nextTitle,
+      stationNames: item.stationNames || {},
+      stationQuestionIdx: { s1: 0, s2: 0, s3: 0, s4: 0 },
+      pickedTeam: "",
+    });
 
-  if (item.customLessons) {
-    await safeUpdate(`rooms/${roomCode}/customLessons/${gKey}`, item.customLessons);
-  }
-  setStatusMsg(`Đã nạp bài từ kho: ${nextTitle || lessonId}`);
-};
+    if (item.customLessons) {
+      await safeUpdate(`rooms/${roomCode}/customLessons/${gKey}`, item.customLessons);
+    }
+
+    setStatusMsg(`Đã nạp bài từ kho (${gKey.toUpperCase()}): ${nextTitle}`);
+  };
 
 
   const teams = room?.teams || {};
