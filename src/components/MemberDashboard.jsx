@@ -832,7 +832,9 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
               background: "#f8fafc",
             }}
           >
-            <strong>Nhiệm vụ {getStationLabel(stationNum)}:</strong> {questions[0]?.prompt}
+            <div style={{ whiteSpace: "pre-line", lineHeight: 1.5 }}>
+  <strong>Nhiệm vụ {getStationLabel(stationNum)}:</strong> {questions[0]?.prompt}
+</div>
             {questions[0]?.imageUrl && (
               <div style={{ marginTop: 8 }}>
                 <img
