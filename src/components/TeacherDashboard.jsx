@@ -1478,9 +1478,10 @@ const questions = isClearedStation
                       </div>
                     </div>
 
-                    <div style={{ fontSize: currentFontSize, fontWeight: 700, lineHeight: 1.35 }}>
-                      {currentQ.prompt}
-                    </div>
+                    <div style={{ fontSize: currentFontSize, fontWeight: 700, lineHeight: 1.35, whiteSpace: "pre-line" }}>
+  {currentQ.prompt}
+</div>
+
 
                     {currentQ?.imageUrl && (
                       <div style={{ marginTop: 14 }}>
@@ -1889,7 +1890,7 @@ const questions = isClearedStation
                 )}
               </div>
 
-              <div>
+              <div style={{ whiteSpace: "pre-line", lineHeight: 1.5 }}>
                 <strong>Trạm {syncedStationNum}:</strong> {currentQ.prompt}
                 {currentQ?.imageUrl && (
                   <div style={{ margin: "10px 0" }}>
