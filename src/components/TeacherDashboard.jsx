@@ -170,6 +170,28 @@ const compressImageToDataUrl = (file, { maxWidth = 1280, maxHeight = 720, qualit
     };
     reader.readAsDataURL(file);
   });
+function formatStation3Answers(team) {
+  if (!team) return "-";
+  if (team.detailS3 && String(team.detailS3).trim()) {
+    return String(team.detailS3).trim();
+  }
+  const answers = team.submissions?.s3?.answers;
+  if (answers && typeof answers === "object") {
+    const entries = Object.entries(answers)
+      .filter(([, val]) => Boolean(val))
+      .sort(([a], [b]) => {
+        const na = Number(String(a).replace(/\D/g, ""));
+        const nb = Number(String(b).replace(/\D/g, ""));
+        return (Number.isFinite(na) ? na : 0) - (Number.isFinite(nb) ? nb : 0);
+      })
+      .map(([key, val], idx) => {
+        const num = String(key).replace(/\D/g, "");
+        return `${num ? Number(num) + 1 : idx + 1}${val}`;
+      });
+    if (entries.length > 0) return entries.join(" · ");
+  }
+  return team.answerS3 || "-";
+}
 
 export default function TeacherDashboard({ roomCode, setRoomCode }) {
   const containerRef = useRef(null);
@@ -1762,7 +1784,7 @@ const questions = isClearedStation
                   </div>
                   <div style={{ fontSize: 14, color: "#475569", marginTop: 6 }}>
                     {previewStation === 1 && `Đáp án: ${t.answerS1 || "-"}`}
-                    {previewStation === 3 && `Đáp án: ${t.answerS3 || "-"}`}
+                    {previewStation === 3 && `Đáp án: ${formatStation3Answers(t)}`}
                     {previewStation === 4 && `Ý tưởng: ${t.ideaS4 ? "Đã gửi" : "-"}`}
                   </div>
                   <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
@@ -2367,7 +2389,10 @@ const questions = isClearedStation
                   <span style={{ fontSize: 18, fontWeight: 700, color: "#0f766e" }}>{t.score} đ</span>
                 </div>
                 <div style={{ fontSize: 13, marginTop: 6 }}>
-                  Đáp án T1: <strong>{t.answerS1 || "-"}</strong> · T3: <strong>{t.answerS3 || "-"}</strong>
+                              Đáp án T1: <strong>{t.answerS1 || "-"}</strong> · T3:{" "}
+            <strong>{formatStation3Answers(t)}</strong>
+
+
                 </div>
                 <div style={{ fontSize: 13 }}>
                   PHT: <strong>{t.phtStatus}</strong> – {t.phtSummary || "Chưa có tóm tắt"}

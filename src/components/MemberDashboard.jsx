@@ -362,11 +362,31 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
         : stationNum === 3
         ? { answerS3: answersMap[String(mcqQuestions[0]._idx)] || "" }
         : {};
+              const detailText =
+      stationNum === 3
+        ? mcqQuestions
+            .map((q, idx) => {
+              const ans =
+                answersMap[String(q._idx)] ||
+                answersMap[String(idx)] ||
+                answersMap[q?.id] ||
+                "";
+              return ans ? `${idx + 1}${ans}` : "";
+            })
+            .filter(Boolean)
+            .join(" · ")
+        : "";
 
-    await update(ref(db, `rooms/${roomCode}/teams/${myTeamKey}`), {
+
+
+        await update(ref(db, `rooms/${roomCode}/teams/${myTeamKey}`), {
       ...legacyPatch,
       [`submissions/${stationKey}`]: payload,
+      ...(stationNum === 3 ? { detailS3: detailText || legacyPatch.answerS3 || "" } : {}),
     });
+
+
+
 
     setSubmittedSnapshot(payload);
     setNotice(
