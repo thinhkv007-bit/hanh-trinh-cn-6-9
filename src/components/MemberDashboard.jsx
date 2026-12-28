@@ -137,6 +137,7 @@ export default function MemberDashboard({ roomCode }) {
 
   const [localQIdx, setLocalQIdx] = useState(0);
   const [draftAnswers, setDraftAnswers] = useState({});
+  const [essayAnswers, setEssayAnswers] = useState({});
   const [startedAtMs, setStartedAtMs] = useState(null);
   const [submittedSnapshot, setSubmittedSnapshot] = useState(null);
 
@@ -182,6 +183,7 @@ export default function MemberDashboard({ roomCode }) {
   const getStationLabel = (num) => stationNames?.[num]?.trim() || `Trạm ${num}`;
 
   const isStation4 = stationNum === 4;
+  const isStation3 = stationNum === 3;
 const activeImageField = isStation4 ? "s4ImageUrl" : "phtImageUrl";
 const activeNameField = isStation4 ? "s4ImageName" : "phtImageName";
 const activeSummaryField = isStation4 ? "s4Summary" : "phtSummary";
@@ -221,6 +223,35 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
         .filter((q) => q.type === "mcq"),
     [questions]
   );
+  const titleQuestions = useMemo(
+  () =>
+    questions
+      .map((q, idx) => ({ ...q, _idx: idx }))
+      .filter((q) => q.type === "title"),
+  [questions]
+);
+const indexedQuestions = useMemo(
+  () => questions.map((q, idx) => ({ ...q, _idx: idx })),
+  [questions]
+);
+
+const essayQuestions = useMemo(
+  () =>
+    questions
+      .map((q, idx) => ({ ...q, _idx: idx }))
+      .filter((q) => {
+        const t = String(q?.type || "").toLowerCase();
+        if (t === "mcq" || t === "title") return false;
+        if (["essay", "open", "text", "short", "tuluan"].includes(t)) return true;
+        const hasOptions = Array.isArray(q?.options) && q.options.length > 0;
+        const text = q?.prompt ?? q?.question ?? q?.text ?? "";
+        return !hasOptions && Boolean(String(text).trim());
+      }),
+  [questions]
+);
+
+
+
 
   const safeMcqPos = Math.min(Math.max(0, localQIdx), Math.max(0, mcqQuestions.length - 1));
   const currentMcq = mcqQuestions[safeMcqPos] || null;
@@ -231,10 +262,12 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
       setSubmittedSnapshot(sub);
       if (sub.answers && typeof sub.answers === "object") {
         setDraftAnswers(sub.answers);
+              setEssayAnswers(sub.answers);
       }
     } else {
       setSubmittedSnapshot(null);
       setDraftAnswers({});
+      setEssayAnswers({});
       setLocalQIdx(0);
       setStartedAtMs(null);
     }
@@ -325,23 +358,50 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
     setNotice(`Đã chọn ${optionLetter} cho Câu ${safeMcqPos + 1} (chưa gửi — nhớ bấm Nộp bài).`);
   };
 
-  const submitMcqQuiz = async () => {
-    if (!mcqQuestions.length) return;
+    const submitMcqQuiz = async () => {
+    const gradableQuestions = indexedQuestions.filter(
+      (q) => String(q?.type || "").toLowerCase() !== "title"
+    );
+    if (!gradableQuestions.length) return;
+
     const now = Date.now();
     const startRef = startedAtMs || Number(activeTimer?.updatedAt) || now;
     const durationSec = Math.max(1, Math.round((now - startRef) / 1000));
 
     let correctCount = 0;
     const answersMap = {};
-    mcqQuestions.forEach((q) => {
-      const chosen = draftAnswers[String(q._idx)] || "";
-      answersMap[String(q._idx)] = chosen;
-      if (q.answer && chosen && chosen.toUpperCase() === String(q.answer).toUpperCase()) {
-        correctCount += 1;
+
+    gradableQuestions.forEach((q) => {
+      const t = String(q?.type || "").toLowerCase();
+      const key = String(q._idx);
+      if (t === "mcq") {
+        const chosen = draftAnswers[key] || "";
+        answersMap[key] = chosen;
+        if (q.answer && chosen && chosen.toUpperCase() === String(q.answer).toUpperCase()) {
+          correctCount += 1;
+        }
+      } else {
+        const val = (essayAnswers[key] || "").trim();
+        answersMap[key] = val;
       }
     });
 
-    const answeredCount = mcqQuestions.filter((q) => Boolean(draftAnswers[String(q._idx)])).length;
+    const answeredCount = gradableQuestions.filter((q) =>
+      Boolean(String(answersMap[String(q._idx)] || "").trim())
+    ).length;
+
+    const detailText =
+      stationNum === 3
+        ? indexedQuestions
+            .map((q, orderIdx) => {
+              const t = String(q?.type || "").toLowerCase();
+              if (t === "title") return "";
+              const ans = String(answersMap[String(q._idx)] || "").trim();
+              return ans ? `C${orderIdx + 1}:${ans}` : "";
+            })
+            .filter(Boolean)
+            .join(" · ")
+        : "";
 
     const payload = {
       gradeKey,
@@ -349,6 +409,7 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
       answers: answersMap,
       answeredCount,
       totalMcq: mcqQuestions.length,
+      totalQuestions: gradableQuestions.length,
       correctCount,
       startedAt: startRef,
       submittedAt: now,
@@ -357,42 +418,24 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
     };
 
     const legacyPatch =
-      stationNum === 1
+      stationNum === 1 && mcqQuestions.length > 0
         ? { answerS1: answersMap[String(mcqQuestions[0]._idx)] || "" }
-        : stationNum === 3
+        : stationNum === 3 && mcqQuestions.length > 0
         ? { answerS3: answersMap[String(mcqQuestions[0]._idx)] || "" }
         : {};
-              const detailText =
-      stationNum === 3
-        ? mcqQuestions
-            .map((q, idx) => {
-              const ans =
-                answersMap[String(q._idx)] ||
-                answersMap[String(idx)] ||
-                answersMap[q?.id] ||
-                "";
-              return ans ? `${idx + 1}${ans}` : "";
-            })
-            .filter(Boolean)
-            .join(" · ")
-        : "";
 
-
-
-        await update(ref(db, `rooms/${roomCode}/teams/${myTeamKey}`), {
+    await update(ref(db, `rooms/${roomCode}/teams/${myTeamKey}`), {
       ...legacyPatch,
       [`submissions/${stationKey}`]: payload,
       ...(stationNum === 3 ? { detailS3: detailText || legacyPatch.answerS3 || "" } : {}),
     });
 
-
-
-
     setSubmittedSnapshot(payload);
     setNotice(
-      `Đã gửi ${answeredCount}/${mcqQuestions.length} câu · Thời gian: ${formatDuration(durationSec)}.`
+      `Đã gửi ${answeredCount}/${gradableQuestions.length} câu · Thời gian: ${formatDuration(durationSec)}.`
     );
   };
+
 
       const handlePhtFileChange = async (e) => {
     const file = e.target.files?.[0];
@@ -713,97 +756,178 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
           </button>
         </div>
 
-        {mcqQuestions.length > 0 && currentMcq ? (
+<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+  {indexedQuestions.map((q, orderIdx) => {
+    const t = String(q?.type || "").toLowerCase();
+    const text = q?.prompt ?? q?.question ?? q?.text ?? "";
+    const isMcq = t === "mcq";
+    const isTitle = t === "title";
+    const key = String(q._idx);
+
+    return (
+      <div
+        key={q._idx}
+        style={{
+          border: "1px solid #cbd5e1",
+          borderRadius: 10,
+          padding: 12,
+          background: isTitle ? "#f1f5f9" : "#ffffff",
+        }}
+      >
+        {/* Nhãn số thứ tự đồng bộ với cổng GV */}
+        <div
+          style={{
+            fontSize: 12,
+            fontWeight: 700,
+            color: "#64748b",
+            marginBottom: 6,
+            textTransform: "uppercase",
+          }}
+        >
+          {isTitle
+            ? `Mục ${orderIdx + 1}/${indexedQuestions.length} · Tiêu đề`
+            : isMcq
+            ? `Câu ${orderIdx + 1}/${indexedQuestions.length} · Trắc nghiệm`
+            : `Câu ${orderIdx + 1}/${indexedQuestions.length} · Tự luận`}
+        </div>
+
+        {/* Nội dung đề / tiêu đề */}
+        <div
+          style={{
+            fontWeight: 700,
+            whiteSpace: "pre-line",
+            lineHeight: 1.5,
+            marginBottom: isTitle && !q.imageUrl ? 0 : 8,
+            textAlign: "left",
+          }}
+        >
+          {text}
+        </div>
+
+        {/* Ảnh minh họa (nếu có) */}
+        {q.imageUrl && (
+          <div style={{ margin: "0 0 8px" }}>
+            <img
+              src={q.imageUrl}
+              alt="Ảnh câu hỏi"
+              style={{
+                maxWidth: "100%",
+                maxHeight: 260,
+                objectFit: "contain",
+                borderRadius: 8,
+                border: "1px solid #cbd5e1",
+                display: "block",
+              }}
+            />
+          </div>
+        )}
+
+        {/* Phần chọn đáp án cho câu Trắc nghiệm */}
+        {isMcq && (() => {
+  const rawOpts = q?.options ?? q?.choices ?? q?.answers ?? null;
+  if (!rawOpts) return null;
+
+  const entries = Array.isArray(rawOpts)
+    ? rawOpts.map((item, i) => [
+        ["A", "B", "C", "D"][i] || String(i + 1),
+        typeof item === "object" && item !== null
+          ? item.text ?? item.label ?? item.value ?? ""
+          : String(item),
+      ])
+    : Object.entries(rawOpts);
+
+  if (!entries.length) return null;
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 4,
+        margin: "4px 0 8px",
+        textAlign: "left",
+        fontSize: 14,
+        lineHeight: 1.45,
+        color: "#0f172a",
+      }}
+    >
+      {entries.map(([label, val]) => (
+        <div key={label}>
+          <strong>{label}.</strong> {String(val).replace(/^[A-D]\.\s*/i, "")}
+
+        </div>
+      ))}
+    </div>
+  );
+})()}
+
+        {isMcq && (
           <div
             style={{
-              border: "1px solid #cbd5e1",
-              borderRadius: 10,
-              padding: 12,
-              marginBottom: 14,
-              background: "#f8fafc",
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: 8,
+              marginTop: 6,
             }}
           >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 8,
-                marginBottom: 8,
-              }}
-            >
-              <button
-                onClick={() => setLocalQIdx((i) => Math.max(0, i - 1))}
-                disabled={safeMcqPos === 0}
-                style={{ padding: "6px 10px" }}
-              >
-                ← Câu trước
-              </button>
-              <strong style={{ fontSize: 13 }}>
-                Câu {safeMcqPos + 1}/{mcqQuestions.length} (Đã chọn {answeredTotal}/
-                {mcqQuestions.length})
-              </strong>
-              <button
-                onClick={() => setLocalQIdx((i) => Math.min(mcqQuestions.length - 1, i + 1))}
-                disabled={safeMcqPos >= mcqQuestions.length - 1}
-                style={{ padding: "6px 10px" }}
-              >
-                Câu sau →
-              </button>
-            </div>
-
-                        <div style={{ marginBottom: 8, whiteSpace: "pre-line", lineHeight: 1.5 }}>
-              <strong>Đề bài:</strong> {currentMcq.prompt}
-            </div>
-
-            {currentMcq?.imageUrl && (
-              <div style={{ margin: "8px 0 10px" }}>
-                <img
-                  src={currentMcq.imageUrl}
-                  alt={`Ảnh câu hỏi ${safeMcqPos + 1}`}
+            {["A", "B", "C", "D"].map((opt) => {
+              const selected = draftAnswers[key] === opt;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() =>
+                    setDraftAnswers((prev) => ({
+                      ...prev,
+                      [key]: opt,
+                    }))
+                  }
                   style={{
-                    maxWidth: "100%",
-                    maxHeight: 260,
-                    objectFit: "contain",
+                    padding: "10px 8px",
                     borderRadius: 8,
-                    border: "1px solid #cbd5e1",
-                    display: "block",
+                    border: selected ? "2px solid #0f766e" : "1px solid #cbd5e1",
+                    background: selected ? "#0f766e" : "#ffffff",
+                    color: selected ? "#ffffff" : "#0f172a",
+                    fontWeight: 700,
+                    cursor: "pointer",
                   }}
-                />
-              </div>
-            )}
+                >
+                  Chọn {opt}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-            {Array.isArray(currentMcq.options) && currentMcq.options.length > 0 && (
-              <ul style={{ paddingLeft: 20, margin: "0 0 10px" }}>
-                {currentMcq.options.map((o, i) => (
-                  <li key={i}>{o}</li>
-                ))}
-              </ul>
-            )}
+        {/* Ô nhập cho câu Tự luận */}
+        {!isMcq && !isTitle && (
+          <textarea
+            rows={4}
+            value={essayAnswers[key] || ""}
+            onChange={(e) =>
+              setEssayAnswers((prev) => ({
+                ...prev,
+                [key]: e.target.value,
+              }))
+            }
+            placeholder="Nhập phần trình bày / giải thích của nhóm..."
+            style={{
+              width: "100%",
+              padding: 10,
+              borderRadius: 8,
+              border: "1px solid #94a3b8",
+              fontSize: 14,
+              resize: "vertical",
+              boxSizing: "border-box",
+            }}
+          />
+        )}
+      </div>
+    );
+  })}
+</div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              {["A", "B", "C", "D"].map((opt) => {
-                const selected = draftAnswers[String(currentMcq._idx)] === opt;
-                return (
-                  <button
-                    key={opt}
-                    onClick={() => pickOptionForCurrentMcq(opt)}
-                    style={{
-                      padding: 13,
-                      fontSize: 16,
-                      fontWeight: 700,
-                      background: selected ? "#0f766e" : "#ffffff",
-                      color: selected ? "#ffffff" : "#0f172a",
-                      border: "1px solid #0f766e",
-                      borderRadius: 8,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Chọn {opt}
-                  </button>
-                );
-              })}
-            </div>
+
 
             <button
               onClick={submitMcqQuiz}
@@ -836,7 +960,7 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
               >
                 Đã nộp{" "}
                 <strong>
-                  {submittedSnapshot.answeredCount}/{submittedSnapshot.totalMcq}
+                {submittedSnapshot.answeredCount}/{submittedSnapshot.totalQuestions ?? submittedSnapshot.totalMcq}
                 </strong>{" "}
                 câu · Thời gian hoàn thành:{" "}
                 <strong>{formatDuration(submittedSnapshot.durationSec)}</strong>
@@ -873,7 +997,6 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
               </div>
             )}
           </div>
-        )}
 
         {mediaList.length > 0 && (
           <div style={{ marginBottom: 14, display: "flex", flexDirection: "column", gap: 10 }}>
@@ -1099,6 +1222,6 @@ const setActiveClearedManually = isStation4 ? setS4ClearedManually : setPhtClear
 
         {notice && <p style={{ marginTop: 12, color: "#0f766e", fontWeight: 600 }}>{notice}</p>}
       </div>
-    </div>
-  );
+        );
+
 }

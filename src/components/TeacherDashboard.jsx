@@ -172,13 +172,12 @@ const compressImageToDataUrl = (file, { maxWidth = 1280, maxHeight = 720, qualit
   });
 function formatStation3Answers(team) {
   if (!team) return "-";
-  if (team.detailS3 && String(team.detailS3).trim()) {
-    return String(team.detailS3).trim();
-  }
+
+  // 1. Ưu tiên đọc submissions.s3.answers (đã gộp cả trắc nghiệm + tự luận từ cổng HS)
   const answers = team.submissions?.s3?.answers;
   if (answers && typeof answers === "object") {
     const entries = Object.entries(answers)
-      .filter(([, val]) => Boolean(val))
+      .filter(([, val]) => String(val ?? "").trim() !== "")
       .sort(([a], [b]) => {
         const na = Number(String(a).replace(/\D/g, ""));
         const nb = Number(String(b).replace(/\D/g, ""));
@@ -186,12 +185,20 @@ function formatStation3Answers(team) {
       })
       .map(([key, val], idx) => {
         const num = String(key).replace(/\D/g, "");
-        return `${num ? Number(num) + 1 : idx + 1}${val}`;
+        return `C${num ? Number(num) + 1 : idx + 1}:${String(val).trim()}`;
       });
     if (entries.length > 0) return entries.join(" · ");
   }
+
+  // 2. Dự phòng detailS3 nếu chưa có answers
+  if (team.detailS3 && String(team.detailS3).trim()) {
+    return String(team.detailS3).trim();
+  }
+
+  // 3. Dự phòng đáp án đơn cũ
   return team.answerS3 || "-";
 }
+
 
 export default function TeacherDashboard({ roomCode, setRoomCode }) {
   const containerRef = useRef(null);
@@ -872,6 +879,7 @@ const questions = isClearedStation
     Object.keys(teams).forEach((key) => {
       updates[`rooms/${roomCode}/teams/${key}/answerS1`] = "";
       updates[`rooms/${roomCode}/teams/${key}/answerS3`] = "";
+      updates[`rooms/${roomCode}/teams/${key}/detailS3`] = "";
       updates[`rooms/${roomCode}/teams/${key}/phtStatus`] = "Chưa nộp";
       updates[`rooms/${roomCode}/teams/${key}/phtSummary`] = "";
       updates[`rooms/${roomCode}/teams/${key}/phtImageUrl`] = "";
@@ -2142,6 +2150,7 @@ const questions = isClearedStation
                     <select value={newQType} onChange={(e) => setNewQType(e.target.value)} style={{ padding: 6 }}>
                       <option value="mcq">Trắc nghiệm (A, B, C, D)</option>
                       <option value="text">Tự luận / Nhiệm vụ PHT</option>
+                      <option value="title">Tiêu đề / Hướng dẫn (chỉ hiển thị)</option>
                     </select>
                     <select value={newQFontSize} onChange={(e) => setNewQFontSize(Number(e.target.value))} style={{ padding: 6 }}>
                       {FONT_SIZE_PRESETS.map((p) => (
