@@ -173,6 +173,8 @@ const compressImageToDataUrl = (file, { maxWidth = 1280, maxHeight = 720, qualit
 
 export default function TeacherDashboard({ roomCode, setRoomCode }) {
   const containerRef = useRef(null);
+    const prevRoomStationRef = useRef(null);
+
   const alarmPlayedRef = useRef({ s1: false, s2: false, s3: false, s4: false });
 
   const [activeTab, setActiveTab] = useState("present"); // "present" | "admin"
@@ -246,9 +248,12 @@ const [passMsg, setPassMsg] = useState("");
       if (snap.exists()) {
         const val = snap.val();
         setRoom(val);
-        if (val.station) {
-          setPreviewStation(Number(val.station) || 1);
+        const nextStation = Number(val.station) || 1;
+        if (prevRoomStationRef.current === null) {
+          setPreviewStation(nextStation);
         }
+        prevRoomStationRef.current = nextStation;
+
         if (!val.stationTimers) {
           const fallback = createDefaultTimers();
           if (val.timer) fallback[`s${Number(val.station || 1)}`] = val.timer;
@@ -357,6 +362,20 @@ const [passMsg, setPassMsg] = useState("");
 useEffect(() => {
   setCustomLessonTitleInput(room?.customLessonTitle || `${lesson.gradeLabel} – ${lesson.title}`);
 }, [room?.customLessonTitle, lesson.gradeLabel, lesson.title, roomCode]);
+  useEffect(() => {
+    setDraftGameTitle(room?.gameTitle?.trim() || "Hành trình săn kho báu");
+  }, [room?.gameTitle, roomCode]);
+
+  useEffect(() => {
+    const names = room?.stationNames || {};
+    setDraftStationNames({
+      1: names?.[1]?.trim() || "Trạm 1",
+      2: names?.[2]?.trim() || "Trạm 2",
+      3: names?.[3]?.trim() || "Trạm 3",
+      4: names?.[4]?.trim() || "Trạm 4",
+    });
+  }, [room?.stationNames, roomCode]);
+
 
 const saveCustomLessonTitle = async () => {
   const trimmed = customLessonTitleInput.trim();
@@ -381,7 +400,7 @@ const saveCustomLessonTitle = async () => {
     setStatusMsg(`Đã lưu vào kho (${gKey.toUpperCase()}): ${title}`);
   };
 
-   const loadLessonFromLibrary = async (lessonId) => {
+     const loadLessonFromLibrary = async (lessonId) => {
     const gKey = gradeKey || room?.grade || "cn6";
     const item = libraryLessons?.[lessonId];
     if (!item) return;
@@ -389,6 +408,10 @@ const saveCustomLessonTitle = async () => {
     const nextTitle = (item.title || "").trim() || lessonId;
     setSelectedLibraryLessonId(lessonId);
     setCustomLessonTitleInput(nextTitle);
+    setIsEditing(false);
+    setShowAddQuestion(false);
+    setShowAddVideo(false);
+    setShowAddImage(false);
 
     await safeUpdate(`rooms/${roomCode}`, {
       customLessonTitle: nextTitle,
@@ -396,6 +419,14 @@ const saveCustomLessonTitle = async () => {
       stationQuestionIdx: { s1: 0, s2: 0, s3: 0, s4: 0 },
       pickedTeam: "",
     });
+
+    setErrMsg("");
+    await set(ref(db, `rooms/${roomCode}/customLessons/${gKey}`), item.customLessons || {}).catch(
+      (err) => setErrMsg(err.message)
+    );
+
+    setStatusMsg(`Đã nạp bài từ kho (${gKey.toUpperCase()}): ${nextTitle}`);
+
 
     if (item.customLessons) {
       await safeUpdate(`rooms/${roomCode}/customLessons/${gKey}`, item.customLessons);
@@ -502,6 +533,16 @@ const questions = isClearedStation
       updatedAt: Date.now(),
     });
   };
+    const resetStationTimer = () => {
+    const sec = Math.max(1, Number(selectedSeconds) || 180);
+    alarmPlayedRef.current[stationKey] = false;
+    safeUpdate(`rooms/${roomCode}/stationTimers/${stationKey}`, {
+      remaining: sec,
+      running: false,
+      updatedAt: Date.now(),
+    });
+  };
+
 
   const stopStationTimer = () =>
     safeUpdate(`rooms/${roomCode}/stationTimers/${stationKey}`, {
@@ -627,6 +668,7 @@ const questions = isClearedStation
       );
       await safeUpdate(`rooms/${roomCode}/customLessons/${gradeKey}/${stationKey}`, {
         questions: nextQuestions,
+        media: mediaList,
       });
       setShowAddImage(false);
       e.target.value = "";
@@ -828,6 +870,7 @@ const questions = isClearedStation
 
   const createNewRoom = () => {
     const code = `CN-${Math.floor(100 + Math.random() * 900)}`;
+      prevRoomStationRef.current = null;
     setRoomCode(code);
   };
 
@@ -1014,7 +1057,7 @@ const questions = isClearedStation
               </strong>
               <button type="button" onClick={startStationTimer}>Chạy</button>
               <button type="button" onClick={stopStationTimer}>Dừng</button>
-              <button type="button" onClick={restartStationTimer}>Đặt lại</button>
+              <button type="button" onClick={resetStationTimer}>Đặt lại</button>
             </div>
           )}
 
@@ -1680,7 +1723,7 @@ const questions = isClearedStation
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   <button type="button" onClick={startStationTimer}>Chạy</button>
                   <button type="button" onClick={stopStationTimer}>Dừng</button>
-                  <button type="button" onClick={restartStationTimer}>Đặt lại</button>
+                  <button type="button" onClick={resetStationTimer}>Đặt lại</button>
                 </div>
               </div>
 
