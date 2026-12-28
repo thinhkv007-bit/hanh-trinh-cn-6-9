@@ -399,6 +399,22 @@ const saveCustomLessonTitle = async () => {
     setSelectedLibraryLessonId(lessonId);
     setStatusMsg(`Đã lưu vào kho (${gKey.toUpperCase()}): ${title}`);
   };
+    const deleteLessonFromLibrary = async () => {
+    const gKey = room?.grade || "cn6";
+    if (!selectedLibraryLessonId) {
+      setStatusMsg("Hãy chọn một bài trong kho trước khi xóa.");
+      return;
+    }
+    const item = libraryLessons?.[selectedLibraryLessonId];
+    const title = item?.title || selectedLibraryLessonId;
+    if (!window.confirm(`Bạn có chắc muốn xóa bài "${title}" khỏi kho (${gKey.toUpperCase()})?`)) {
+      return;
+    }
+    await safeUpdate(`lessonLibrary/${gKey}`, { [selectedLibraryLessonId]: null });
+    setSelectedLibraryLessonId("");
+    setStatusMsg(`Đã xóa bài khỏi kho (${gKey.toUpperCase()}): ${title}`);
+  };
+
 
      const loadLessonFromLibrary = async (lessonId) => {
     const gKey = gradeKey || room?.grade || "cn6";
@@ -1889,6 +1905,22 @@ const questions = isClearedStation
         >
           + Bài mới
         </button>
+        <button
+  type="button"
+  onClick={deleteLessonFromLibrary}
+  disabled={!selectedLibraryLessonId}
+  style={{
+    padding: "8px 12px",
+    background: selectedLibraryLessonId ? "#fee2e2" : "#f1f5f9",
+    color: selectedLibraryLessonId ? "#b91c1c" : "#94a3b8",
+    border: "1px solid #fecaca",
+    borderRadius: 6,
+    cursor: selectedLibraryLessonId ? "pointer" : "not-allowed",
+  }}
+>
+  Xóa bài
+</button>
+
       </div>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 200px", gap: 16 }}>
