@@ -756,13 +756,16 @@ const essayQuestions = useMemo(
           </button>
         </div>
 
-<div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+{mcqQuestions.length > 0 && stationNum !== 2 && stationNum !== 4 && (
+  <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
   {indexedQuestions.map((q, orderIdx) => {
     const t = String(q?.type || "").toLowerCase();
     const text = q?.prompt ?? q?.question ?? q?.text ?? "";
     const isMcq = t === "mcq";
     const isTitle = t === "title";
     const key = String(q._idx);
+    if (!isMcq && !isTitle) return null;
+
 
     return (
       <div
@@ -785,10 +788,11 @@ const essayQuestions = useMemo(
           }}
         >
           {isTitle
-            ? `Mục ${orderIdx + 1}/${indexedQuestions.length} · Tiêu đề`
-            : isMcq
-            ? `Câu ${orderIdx + 1}/${indexedQuestions.length} · Trắc nghiệm`
-            : `Câu ${orderIdx + 1}/${indexedQuestions.length} · Tự luận`}
+  ? `Mục ${orderIdx + 1}/${indexedQuestions.length} · Tiêu đề`
+  : isMcq
+  ? `Câu ${orderIdx + 1}/${indexedQuestions.length} · Trắc nghiệm`
+  : null}
+
         </div>
 
         {/* Nội dung đề / tiêu đề */}
@@ -899,33 +903,13 @@ const essayQuestions = useMemo(
           </div>
         )}
 
-        {/* Ô nhập cho câu Tự luận */}
-        {!isMcq && !isTitle && (
-          <textarea
-            rows={4}
-            value={essayAnswers[key] || ""}
-            onChange={(e) =>
-              setEssayAnswers((prev) => ({
-                ...prev,
-                [key]: e.target.value,
-              }))
-            }
-            placeholder="Nhập phần trình bày / giải thích của nhóm..."
-            style={{
-              width: "100%",
-              padding: 10,
-              borderRadius: 8,
-              border: "1px solid #94a3b8",
-              fontSize: 14,
-              resize: "vertical",
-              boxSizing: "border-box",
-            }}
-          />
-        )}
+      
       </div>
     );
   })}
 </div>
+)}
+
 
 
 
