@@ -1362,7 +1362,7 @@ const questions = isClearedStation
                 borderRadius: 12,
                 padding: isStationMediaPresent && activeTeamS2 ? 10 : 20,
                 height: isStationMediaPresent ? "calc(100vh - 210px)" : "auto",
-                maxHeight: "calc(100vh - 140px)",
+                maxHeight: "calc(100vh - 160px)",
                 minHeight: isStationMediaPresent ? 0 : 420,
                 overflowY: "auto",
                 overflowX: "hidden",
