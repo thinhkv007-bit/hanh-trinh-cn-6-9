@@ -668,7 +668,7 @@ const essayQuestions = useMemo(
     >
       <div
         style={{
-          maxWidth: 560,
+          maxWidth: 100%,
           margin: "0 auto",
           padding: 18,
           borderRadius: 16,
