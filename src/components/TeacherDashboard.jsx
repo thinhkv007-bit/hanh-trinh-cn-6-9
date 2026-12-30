@@ -1352,13 +1352,17 @@ const questions = isClearedStation
             </div>
 
             {/* Khung chính bên phải */}
-            <div
+                        <div
               style={{
+                flex: 1,
+                minWidth: 0,
+                alignSelf: "flex-start",
+                marginTop: 0,
                 border: "1px solid #cbd5e1",
                 borderRadius: 12,
                 padding: isStationMediaPresent && activeTeamS2 ? 10 : 20,
-                height: isStationMediaPresent ? "calc(100vh - 150px)" : "auto",
-                maxHeight: isStationMediaPresent ? "calc(100vh - 150px)" : "none",
+                height: isStationMediaPresent ? "calc(100vh - 190px)" : "auto",
+                maxHeight: isStationMediaPresent ? "calc(100vh - 190px)" : "none",
                 minHeight: isStationMediaPresent ? 0 : 420,
                 overflowY: isStationMediaPresent ? "auto" : "visible",
                 display: "flex",
