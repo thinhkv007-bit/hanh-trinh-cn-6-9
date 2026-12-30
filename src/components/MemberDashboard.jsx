@@ -951,40 +951,33 @@ const essayQuestions = useMemo(
                 <strong>{formatDuration(submittedSnapshot.durationSec)}</strong>
               </div>
             )}
-          </div>
-        ) : (
-          <div
-            style={{
-              border: "1px solid #cbd5e1",
-              borderRadius: 10,
-              padding: 12,
-              marginBottom: 14,
-              background: "#f8fafc",
-            }}
-          >
-        {/* <div style={{ whiteSpace: "pre-line", lineHeight: 1.5 }}>
-        <strong>Nhiệm vụ {getStationLabel(stationNum)}:</strong> {questions[0]?.prompt}
-      </div> */}
-
-</div>
-            {questions[0]?.imageUrl && (
-              <div style={{ margin: "8px auto 0", textAlign: "center" }}>
-                <img
-                  src={questions[0].imageUrl}
-                  alt={`Ảnh nhiệm vụ Trạm ${stationNum}`}
-                  style={{
-                    maxWidth: "100%",
-                    maxHeight: 260,
-                    objectFit: "contain",
-                    borderRadius: 8,
-                    border: "1px solid #cbd5e1",
-                    display: "block",
-                    margin: "0 auto",
-                  }}
-                />
-              </div>
-            )}
-          </div>
+                  {!(mcqQuestions.length > 0 && stationNum !== 2 && stationNum !== 4) &&
+          questions[0]?.imageUrl && (
+            <div
+              style={{
+                border: "1px solid #cbd5e1",
+                borderRadius: 10,
+                padding: 12,
+                marginBottom: 14,
+                background: "#f8fafc",
+                textAlign: "center",
+              }}
+            >
+              <img
+                src={questions[0].imageUrl}
+                alt={`Ảnh nhiệm vụ Trạm ${stationNum}`}
+                style={{
+                  maxWidth: "100%",
+                  maxHeight: 260,
+                  objectFit: "contain",
+                  borderRadius: 8,
+                  border: "1px solid #cbd5e1",
+                  display: "block",
+                  margin: "0 auto",
+                }}
+              />
+            </div>
+          )}
 
         {mediaList.length > 0 && (
           <div style={{ marginBottom: 14, display: "flex", flexDirection: "column", gap: 10 }}>
@@ -1208,8 +1201,8 @@ const essayQuestions = useMemo(
           </div>
         )}
 
-        {notice && <p style={{ marginTop: 12, color: "#0f766e", fontWeight: 600 }}>{notice}</p>}
+              {notice && <p style={{ marginTop: 12, color: "#0f766e", fontWeight: 600 }}>{notice}</p>}
       </div>
-        );
-
+    </div>
+  );
 }
