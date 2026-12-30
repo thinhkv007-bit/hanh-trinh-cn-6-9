@@ -810,7 +810,7 @@ const essayQuestions = useMemo(
 
         {/* Ảnh minh họa (nếu có) */}
         {q.imageUrl && (
-          <div style={{ margin: "0 0 8px" }}>
+          <div style={{ margin: "0 auto 8px", textAlign: "center" }}>
             <img
               src={q.imageUrl}
               alt="Ảnh câu hỏi"
@@ -820,7 +820,7 @@ const essayQuestions = useMemo(
                 objectFit: "contain",
                 borderRadius: 8,
                 border: "1px solid #cbd5e1",
-                display: "block",
+                display: "block",margin: "0 auto",
               }}
             />
           </div>
