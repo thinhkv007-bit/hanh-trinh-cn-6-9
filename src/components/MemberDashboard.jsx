@@ -966,7 +966,7 @@ const essayQuestions = useMemo(
   <strong>Nhiệm vụ {getStationLabel(stationNum)}:</strong> {questions[0]?.prompt}
 </div>
             {questions[0]?.imageUrl && (
-              <div style={{ marginTop: 8 }}>
+              <div style={{ margin: "8px auto 0", textAlign: "center" }}>
                 <img
                   src={questions[0].imageUrl}
                   alt={`Ảnh nhiệm vụ Trạm ${stationNum}`}
@@ -977,6 +977,7 @@ const essayQuestions = useMemo(
                     borderRadius: 8,
                     border: "1px solid #cbd5e1",
                     display: "block",
+                    margin: "0 auto",
                   }}
                 />
               </div>
