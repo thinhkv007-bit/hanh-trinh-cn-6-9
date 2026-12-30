@@ -912,7 +912,7 @@ const essayQuestions = useMemo(
 
 
 
-
+{mcqQuestions.length > 0 && stationNum !== 2 && stationNum !== 4 && (
             <button
               onClick={submitMcqQuiz}
               style={{
@@ -930,6 +930,7 @@ const essayQuestions = useMemo(
             >
               {submittedSnapshot ? "Gửi lại đáp án (cập nhật thời gian)" : "Nộp bài & Gửi đáp án"}
             </button>
+            )}
 
             {submittedSnapshot && (
               <div
