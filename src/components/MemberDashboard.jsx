@@ -1175,8 +1175,8 @@ const essayQuestions = useMemo(
         )}
 
         {stationNum === 2 && (
-          <div style={{ border: "1px solid #cbd5e1", borderRadius: 10, padding: 12 }}>
-            <strong>Chấm điểm chéo nhóm bạn (chờ GV duyệt):</strong>
+          <div style={{ background: "#ffffff", color: "#0f172a", border: "1px solid #cbd5e1", borderRadius: 10, padding: 12 }}>
+            <strong style={{ color: "#0f172a" }}>Chấm điểm chéo nhóm bạn (chờ GV duyệt):</strong>
             <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
               <select
                 value={targetTeamKey}
