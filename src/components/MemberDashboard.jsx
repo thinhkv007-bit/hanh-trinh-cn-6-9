@@ -962,8 +962,10 @@ const essayQuestions = useMemo(
               background: "#f8fafc",
             }}
           >
-            <div style={{ whiteSpace: "pre-line", lineHeight: 1.5 }}>
-  <strong>Nhiệm vụ {getStationLabel(stationNum)}:</strong> {questions[0]?.prompt}
+        {/* <div style={{ whiteSpace: "pre-line", lineHeight: 1.5 }}>
+        <strong>Nhiệm vụ {getStationLabel(stationNum)}:</strong> {questions[0]?.prompt}
+      </div> */}
+
 </div>
             {questions[0]?.imageUrl && (
               <div style={{ margin: "8px auto 0", textAlign: "center" }}>
